@@ -55,9 +55,9 @@ There is no official macOS package yet. Toby 2 Standard runs from this repositor
 macOS it is unofficial). Accurate needs an NVIDIA graphics card and is not available on Macs.
 
 1. Clone this repository.
-2. Download the network `toby2_b.pt` (371 MB) from the
-   [v2.0 release](https://github.com/Yosha87/Toby/releases/tag/v2.0) into `nets/`. The other files (`toby2_level.pt`,
-   `toby2_level_cal.json`, `toby2_lhead.pt`, the product files) are already in `nets/`. Checksums: [BUILD.md](BUILD.md).
+2. Put the network `toby2_b.pt` (371 MB, too large for a GitHub repository) in `nets/`: download any 2.0 package from
+   https://toby.tribychess.org (the smallest is Toby-light, 0.63 GB) and copy its `Toby/nets/toby2_b.pt`. The other files
+   (`toby2_level.pt`, `toby2_level_cal.json`, `toby2_lhead.pt`, the product files) are already in `nets/`. Checksums: [BUILD.md](BUILD.md).
 3. Create a Python 3.11 environment, then `pip install -r requirements.txt` (on Linux, the CPU build of PyTorch:
    `pip install torch==2.4.1 --index-url https://download.pytorch.org/whl/cpu`).
 4. Install [Stockfish 19](https://stockfishchess.org/download/) and set `TOBY_STOCKFISH` to its path (or put it in `stockfish/`
