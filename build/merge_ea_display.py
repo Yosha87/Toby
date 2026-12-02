@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""nets/toby2_level_cal.json for the next package: the shipped calibration (frozen_open_c/calibration.json, sha256 02472f1a...) with the
-frozen E_A display fields (frozen_open_c/ea_display_fields.json, sha256 f238896e..., Yosha 2026-11-22) added per group under the key
+"""nets/toby2_level_cal.json (shipped in nets/ of this repository): the calibration (nets/toby2_level_calibration_base.json, sha256
+02472f1a...) with the frozen E_A display fields (nets/toby2_level_ea_display_fields.json, sha256 f238896e..., Yosha 2026-11-22) added per group under the key
 "ea_display". Nothing else changes: removing every group's "ea_display" gives back the calibration exactly (checked here, as parsed JSON).
   python merge_ea_display.py OUT.json [--cal calibration.json] [--fields ea_display_fields.json]
 Writes OUT.json (UTF-8, LF, json.dumps indent 1, no trailing newline) and prints its sha256."""
@@ -40,8 +40,9 @@ def merge(cal, fields):
 
 def main(a):
     opt = lambda k, d: a[a.index(k) + 1] if k in a else d
-    cp = opt("--cal", os.path.join(HERE, "frozen_open_c", "calibration.json"))
-    fp = opt("--fields", os.path.join(HERE, "frozen_open_c", "ea_display_fields.json"))
+    nets = os.path.join(HERE, "..", "nets")
+    cp = opt("--cal", os.path.join(nets, "toby2_level_calibration_base.json"))
+    fp = opt("--fields", os.path.join(nets, "toby2_level_ea_display_fields.json"))
     for p, want in ((cp, CAL_SHA), (fp, FIELDS_SHA)):
         if sha(p) != want:
             raise SystemExit(f"{p}: sha256 {sha(p)} != {want}")

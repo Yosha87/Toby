@@ -1,4 +1,4 @@
-# Toby 2 from source: Python 3.11, then pip install -r requirements.txt; the networks and data files are in the release packages (nets/)
+# Toby 2 from source: Python 3.11, then pip install -r requirements.txt; nets/ holds every file except toby2_b.pt (v2.0 GitHub release); see README
 chess==1.11.2
 numpy
 torch==2.4.1

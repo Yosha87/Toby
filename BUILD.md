@@ -14,8 +14,11 @@ Toby-linux-full.
 - It is frozen into the application by the build. Toby 2 does not use it: no Maia weights are shipped.
 - It comes with its Python dependencies (`huggingface_hub`, `hf_xet`).
 
-**Networks and data**, shipped in `nets/`, checked by sha256 when building. The small JSON files are in `nets/` of this repository; the
-`.pt` / `.pb.gz` files are in the release packages.
+**Networks and data**, shipped in `nets/`, checked by sha256 when building. Every file of the table is in `nets/` of this repository,
+except two:
+- `toby2_b.pt` (371 MB, over GitHub's file size limit): download it from the
+  [v2.0 release](https://github.com/Yosha87/Toby/releases/tag/v2.0) into `nets/`;
+- the BT3 network (full packages only): from https://storage.lczero.org/files/networks-contrib/.
 
 | File in the package | sha256 |
 |---|---|
@@ -28,7 +31,8 @@ Toby-linux-full.
 | `BT3-768x15x24h-swa-2790000.pb.gz` (full packages) | `e3067757d1fc2dfc66947b21d15ace0cedf4c54254fc1de83d77c378a3e8b8e1` |
 
 `toby2_level_cal.json` is made by `build/merge_ea_display.py` from `nets/toby2_level_calibration_base.json` and
-`nets/toby2_level_ea_display_fields.json`. The script checks both inputs by sha256, and its output is reproducible.
+`nets/toby2_level_ea_display_fields.json` (`python build/merge_ea_display.py OUT.json`). The script checks both inputs by sha256, and its
+output is reproducible: it gives the file in `nets/`.
 
 **Programs shipped next to the engine:**
 - **Stockfish 19:** the official `stockfish-linux-x86-64-universal` / Windows release. Checked with `stockfish bench` = 2497913 nodes.
@@ -52,9 +56,10 @@ Toby-linux-full.
    - Environment:
      - `TOBY_MAIA_REPO` (the Maia-3 clone above);
      - `TOBY_STOCKFISH`;
-     - `TOBY2_WEIGHTS` (the folder of the files in the table, given by `toby2_b.pt`);
+     - `TOBY2_WEIGHTS` (the folder of the files in the table, given by `toby2_b.pt`: this repository's `nets/toby2_b.pt`);
      - full only: `TOBY_LC0_DIR_LINUX` (the folder with `lc0`) and `TOBY_NET` (the BT3 file).
-3. `python build_package_linux.py assemble`, then `zip`. The zips and `manifest_linux.json` are written to `package_build_linux/zips/`.
+3. `python build_package_linux.py assemble`, then `python build_package_linux.py zip`. The zips and `manifest_linux.json` are written to
+   `package_build_linux/zips/` (`package_build_linux/stage/` is only an intermediate folder, not a working Toby).
 
 ## Windows (`build/build_toby2_windows.ps1`, which calls `build/build_package.py`)
 
