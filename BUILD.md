@@ -58,7 +58,8 @@ output is reproducible: it gives the file in `nets/`.
      - `TOBY_STOCKFISH`;
      - `TOBY2_WEIGHTS` (the folder of the files in the table, given by `toby2_b.pt`: this repository's `nets/toby2_b.pt`);
      - full only: `TOBY_LC0_DIR_LINUX` (the folder with `lc0`) and `TOBY_NET` (the BT3 file).
-3. `python build_package_linux.py assemble`, then `zip`. The zips and `manifest_linux.json` are written to `package_build_linux/zips/`.
+3. `python build_package_linux.py assemble`, then `python build_package_linux.py zip`. The zips and `manifest_linux.json` are written to
+   `package_build_linux/zips/` (`package_build_linux/stage/` is only an intermediate folder, not a working Toby).
 
 ## Windows (`build/build_toby2_windows.ps1`, which calls `build/build_package.py`)
 
