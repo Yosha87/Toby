@@ -49,6 +49,28 @@ On 2,201 over-the-board classical games kept out of training, Toby 2 finds the m
 Unzip, then add `Toby/toby.exe` (Linux: `Toby/toby`) as a UCI engine. With Siby: Tools > Add an engine > Toby. Checksums:
 [toby_manifest.json](https://toby.tribychess.org/toby_manifest.json).
 
+## Running from source (other systems, such as macOS)
+
+There is no official macOS package yet. Toby 2 Standard runs from this repository on any system with Python 3.11 (tested on Linux; on
+macOS it is unofficial). Accurate needs an NVIDIA graphics card and is not available on Macs.
+
+1. Clone this repository.
+2. Download the network `toby2_b.pt` (371 MB) from the
+   [v2.0 release](https://github.com/Yosha87/Toby/releases/tag/v2.0) into `nets/`. The other files (`toby2_level.pt`,
+   `toby2_level_cal.json`, `toby2_lhead.pt`, the product files) are already in `nets/`. Checksums: [BUILD.md](BUILD.md).
+3. Create a Python 3.11 environment, then `pip install -r requirements.txt` (on Linux, the CPU build of PyTorch:
+   `pip install torch==2.4.1 --index-url https://download.pytorch.org/whl/cpu`).
+4. Install [Stockfish 19](https://stockfishchess.org/download/) and set `TOBY_STOCKFISH` to its path (or put it in `stockfish/`
+   next to `toby_uci.py`).
+5. Add Toby as a UCI engine with a small launcher script, for example:
+   ```
+   #!/bin/sh
+   export TOBY_STOCKFISH=/path/to/stockfish
+   exec /path/to/venv/bin/python /path/to/Toby/toby_uci.py
+   ```
+
+Check: `uci` prints `info string toby version 2.0`, and no line says a file is missing.
+
 ## Speed
 
 * With an NVIDIA graphics card, in Accurate: final analysis of a position in about 0.7 s (NVIDIA T4), up to 3.7 times faster than Toby 1.0.
