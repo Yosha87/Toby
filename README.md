@@ -1,3 +1,5 @@
+> macOS fork: see [macos/README.md](macos/README.md) for the Apple Silicon Metal/Accurate port, installer and build instructions. Original project: https://github.com/Yosha87/Toby.
+
 <p align="center"><img src="docs/icon.png" width="160" alt="Toby"></p>
 
 # Toby - The Oracle By Yosha

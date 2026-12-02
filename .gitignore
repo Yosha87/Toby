@@ -1,0 +1,11 @@
+.build/
+.validation/
+dist/
+__pycache__/
+*.pyc
+.venv/
+nets/toby2_b.pt
+nets/BT3-768x15x24h-swa-2790000.pb.gz
+.DS_Store
+build-venv/
+dependencies/

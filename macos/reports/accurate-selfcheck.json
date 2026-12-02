@@ -1,0 +1,23 @@
+{
+  "backend": "metal",
+  "nodes": 1024,
+  "unchanged_upstream_selfcheck": true,
+  "runs": [
+    {
+      "run": 1,
+      "passed": true,
+      "message": "self-check passed (3 positions, max |d share| 0.0137, |d root| 0.0078, 12.7s)"
+    },
+    {
+      "run": 2,
+      "passed": true,
+      "message": "self-check passed (3 positions, max |d share| 0.0137, |d root| 0.0078, 12.0s)"
+    },
+    {
+      "run": 3,
+      "passed": true,
+      "message": "self-check passed (3 positions, max |d share| 0.0137, |d root| 0.0078, 11.8s)"
+    }
+  ],
+  "passed": true
+}

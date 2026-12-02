@@ -18,12 +18,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 PUB = ROOT / "public_release"
 OUT = ROOT / "package_build"
-MAIA_REPO = Path(os.environ.get("TOBY_MAIA_REPO_WIN", r"C:\Toby\maia3"))
-MAIA_WEIGHTS = Path(os.environ.get("TOBY_MAIA_WEIGHTS_WIN") or r"C:\Toby\.cache\huggingface\hub\models--UofTCSSLab--Maia3-79M\snapshots\a107d6ceb7b298cb04ae1da4edffe2939858b894\maia3-79m.pt")
+MAIA_REPO = Path(os.environ.get("TOBY_MAIA_REPO_WIN", str(ROOT / "maia3")))
+MAIA_WEIGHTS = Path(os.environ.get("TOBY_MAIA_WEIGHTS_WIN") or str(ROOT / "maia" / "maia3-79m.pt"))
 MAIA_FT = ROOT / "maia" / "maia3-79m-ft-classical.pt"   # fine-tuned Maia (Classical; Git LFS): Toby 1.0 only (and Toby 2 with Candidates = Maia C)
 SHIP_MAIA = os.environ.get("TOBY_SHIP_MAIA") == "1"   # 2.2.1: Toby 1.0 / Maia are left out (default); TOBY_SHIP_MAIA=1 = the 2.2 layout with maia/ and Toby-core
 STOCKFISH = Path(os.environ.get("TOBY_STOCKFISH_WIN", str(ROOT / "stockfish" / "stockfish.exe")))   # Stockfish 19 for Windows (official build), required by Toby 2
-LC0_DIR = Path(os.environ.get("TOBY_LC0_DIR_WIN", r"C:\Toby\lc0"))
+LC0_DIR = Path(os.environ.get("TOBY_LC0_DIR_WIN", str(ROOT / "lc0")))
 # the NVIDIA libraries may be redistributed with the lc0 package as a whole (lc0 README.txt): every file of the official package except the networks and the zip itself
 LC0_FILES = [f.name for f in sorted(LC0_DIR.iterdir()) if f.is_file() and not f.name.endswith(".pb.gz") and not f.name.endswith(".zip")]
 NET = LC0_DIR / "BT3-768x15x24h-swa-2790000.pb.gz"

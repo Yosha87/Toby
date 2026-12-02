@@ -49,7 +49,7 @@
   "sha256": "d0c278bba6b87369f79e1cd8d89ba11227fdfd173734aeba52f001d2e78497da",
   "format": "toby2-lhead/1",
   "extra_move_inputs": 5,
-  "source_model": "/vol/v7/runs/B_t2open_distill_lhead_hall/model_99M.pt",
+  "source_model": "model_99M.pt",
   "source_model_sha256": "8accfe67b7546dbefdeffcf3997ce1605c070860d98769ace6d42cd8bc1217f4",
   "size_bytes": 31111
  },

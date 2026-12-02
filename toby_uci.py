@@ -47,6 +47,9 @@ from toby_rating_convert import from_fide, to_fide  # noqa: E402
 NAME = "Toby - The Oracle By Yosha"
 VERSION = "2.0"   # public name "Toby 2", version 2.0 (Yosha, 2026-11-22) = internal 2.2.2: 2.2.1 (Toby 2.2 without Toby 1.0 / Maia) + the E_A display lines (the version Siby reads in toby_manifest.json and in Toby/VERSION)
 
+if sys.platform == "darwin":
+    VERSION += "-macos.2"
+
 
 def detect_gui():
     """Name of the interface that launched the engine (Nibbler, ChessBase), found by walking up the parent processes; None if unknown."""
@@ -1023,7 +1026,7 @@ class Lc0:
             for o, v in (("--threads", "1"), ("--minibatch-size", "1"), ("--max-prefetch", "0"), ("--nncache", "2000")):
                 if not has(o):
                     extra.append(f"{o}={v}")
-        if backend.startswith("cuda") and not has("--backend-opts"):
+        if backend.startswith(("cuda", "metal")) and not has("--backend-opts"):
             # GPU memory ~1.8 GB instead of ~4.2 GB, same speed; results differ only within lc0's run-to-run noise (2026-11-01 test);
             # light: the smallest batch buffers (one position per evaluation)
             extra.append(f"--backend-opts=max_batch={os.environ.get('TOBY_LC0_LIGHT_MAX_BATCH', '8') if light else '256'}")
@@ -2765,7 +2768,7 @@ def deepen(b, dist, t0):
 # Toby 2's W/D/L after the move, the default since 2.0.2 / Network = B's W/D/L head / Toby 1.0 / Mix), Deepening, the Human-mode blunder
 # check. No silent fallback: a missing or failed network is said, and Toby 1.0 answers.
 MOVE_NETWORKS = ["Toby 2", "Toby 1.0"]
-T2_DEVICES = ["Auto", "CPU", "GPU"]
+T2_DEVICES = ["Auto", "CPU"] + (["Metal"] if sys.platform == "darwin" else []) + ["GPU"]
 MOVE_EVALS = ["Toby 2", "Toby 1.0", "Off"]   # option Move Evaluations ("true" = Toby 2, "false" = Off: the check option of 2.0 / 2.0.1)
 POSITION_EVALS = ["Toby 2", "Network", "Toby 1.0", "Mix"]
 # "Move Evaluations = Toby 1.0" with "Position Evaluation = Network" gives exactly the 2.0.1 answer (W/D/L included).
@@ -2820,6 +2823,19 @@ def t2_config_dir():
     return Path(os.environ.get("TOBY2_CONFIG_DIR") or (T2_WEIGHTS.parent if T2_WEIGHTS is not None else HERE))
 
 
+def t2_lc0_gpu():
+    """Probe the real platform GPU; the unchanged lc0 self-check decides acceptance."""
+    if sys.platform == "darwin":
+        try:
+            import torch
+            if torch.backends.mps.is_available():
+                return True, "Apple Metal (Lc0 0.32.1)"
+        except Exception as exc:
+            return False, f"Metal probe failed: {exc}"
+        return False, "Apple Metal GPU unavailable"
+    return _T2MOD.gpu_for_lc0()
+
+
 def t2_accurate_offered():
     """The option Toby 2 Product lists Accurate only where it can run: its product file, an NVIDIA GPU answering nvidia-smi and a lc0
     file (the light package has no lc0). The full probe (sm_86, hashes, one lc0 start) runs when Accurate is chosen."""
@@ -2828,10 +2844,32 @@ def t2_accurate_offered():
         acc = cfgf.exists() and bool(json.loads(cfgf.read_text(encoding="utf-8")).get("head"))
     except Exception:  # noqa: BLE001
         acc = False
-    return acc and HAS_NVIDIA and bool(os.path.exists(LC0) or shutil.which(LC0))
+    return acc and bool(os.path.exists(LC0) or shutil.which(LC0)) and (t2_lc0_gpu()[0] if sys.platform == "darwin" else HAS_NVIDIA)
+
+
+def _t2_device_macos():
+    """Local macOS port: Auto prefers Metal; explicit CPU stays on the CPU."""
+    d = opts["t2_device"]
+    if d == "CPU":
+        return "cpu"
+    try:
+        import torch
+        if d in ("Auto", "Metal", "GPU") and sys.platform == "darwin" and torch.backends.mps.is_available():
+            return "mps"
+        if d in ("Auto", "GPU") and torch.cuda.is_available():
+            return "cuda"
+    except Exception:
+        pass
+    if d == "Metal":
+        raise RuntimeError("Metal was explicitly selected but PyTorch MPS is unavailable; choose CPU or Auto")
+    if d == "GPU":
+        out("info string Toby 2: no supported GPU answered, network on the processor")
+    return "cpu"
 
 
 def t2_device():
+    if sys.platform == "darwin":
+        return _t2_device_macos()
     d = opts["t2_device"]
     cfg = T2.get("cfg")
     if d == "Auto" and cfg is not None:   # the product file's device (Fast: the CPU; Accurate: the GPU)
@@ -2952,8 +2990,8 @@ def t2_head_wanted():
     return rule == "on"
 
 
-T2_LC0_START_S = float(os.environ.get("TOBY2_LC0_START_TIMEOUT", "10"))    # lc0 start + network load, at most (then: said, head off)
-T2_LC0_SEARCH_S = float(os.environ.get("TOBY2_LC0_SEARCH_TIMEOUT", "20"))  # one 1,024-node search, at most (~0.3 s on an A40)
+T2_LC0_START_S = float(os.environ.get("TOBY2_LC0_START_TIMEOUT", "30" if sys.platform == "darwin" else "10"))    # lc0 start + network load, at most (then: said, head off)
+T2_LC0_SEARCH_S = float(os.environ.get("TOBY2_LC0_SEARCH_TIMEOUT", "30" if sys.platform == "darwin" else "20"))  # one 1,024-node search, at most (~0.3 s on an A40)
 T2_LEELA_LOCK = threading.Lock()
 
 
@@ -2969,7 +3007,7 @@ def t2_leela():
         lz = T2["cfg"]["leela"]
         t0 = time.time()
         try:
-            ok, gpu = _T2MOD.gpu_for_lc0()
+            ok, gpu = t2_lc0_gpu()
             if not ok:
                 raise RuntimeError(gpu)
             exe = shutil.which(LC0) or LC0
@@ -3033,7 +3071,7 @@ def t2_to_standard(cp):
     return cfg
 
 
-T2_PROBE_WAIT_S = float(os.environ.get("TOBY2_PROBE_WAIT", "12"))   # a first Accurate search waits at most this for the probe
+T2_PROBE_WAIT_S = float(os.environ.get("TOBY2_PROBE_WAIT", "60" if sys.platform == "darwin" else "12"))   # a first Accurate search waits at most this for the probe
 
 
 def t2_probe_settle():
