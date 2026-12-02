@@ -16,8 +16,8 @@ Toby-linux-full.
 
 **Networks and data**, shipped in `nets/`, checked by sha256 when building. Every file of the table is in `nets/` of this repository,
 except two:
-- `toby2_b.pt` (371 MB, over GitHub's file size limit): download it from the
-  [v2.0 release](https://github.com/Yosha87/Toby/releases/tag/v2.0) into `nets/`;
+- `toby2_b.pt` (371 MB, over GitHub's file size limit): copy it into `nets/` from any 2.0 package of https://toby.tribychess.org
+  (`Toby/nets/toby2_b.pt`);
 - the BT3 network (full packages only): from https://storage.lczero.org/files/networks-contrib/.
 
 | File in the package | sha256 |
