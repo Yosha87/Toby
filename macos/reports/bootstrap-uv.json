@@ -1,0 +1,8 @@
+{
+  "passed": true,
+  "uv_version": "0.12.23",
+  "official_archive_sha256_verified": true,
+  "approval_count": 1,
+  "project_local_binary_execution_passed": true,
+  "scope": "Pinned official uv download/extraction/execution in a temporary directory, with explicit test-harness approval; no global installation."
+}

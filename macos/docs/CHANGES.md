@@ -51,3 +51,7 @@ The published checkout and reports contain no workstation-specific directory ref
 ## Platform isolation
 
 Windows/Linux retain their original CPU/CUDA device selection, product availability rule and version string. The root Accurate config remains the CUDA product; the macOS-specific configs are under macos/nets and are selected by macos_entry.py for source runs or copied/rebased into the macOS bundle by the build script. The CUDA config metadata uses a model basename instead of a training-machine path; the Windows build recipe hash is updated accordingly. Model weights and acceptance tolerances are unchanged.
+
+## Consent-gated build bootstrap
+
+Added a Python-free Bash entry point, per-step default-deny approval for missing build dependencies and downloads, project-local uv/CPython/venv tooling, explicit pinned-package installation without automatic dependencies/build isolation, and consented/hash-checked Abseil prefetch with Meson downloads disabled. Noninteractive/declined approval makes no change for that step. The engine/inference implementation is unchanged.

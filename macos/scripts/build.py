@@ -13,6 +13,7 @@ import urllib.request
 import urllib.error
 import zipfile
 from source_files import publishable_files
+import dependency_setup as dependencies
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -20,6 +21,7 @@ WORK = REPO / '.build/macos'
 OUT = REPO / 'dist/macos'
 BUNDLE = OUT / 'Toby Chess'
 VERSION = '2.0-macos.2'
+CONSENT = dependencies.Consent()
 BT3 = 'BT3-768x15x24h-swa-2790000.pb.gz'
 HASHES = {'toby2_b.pt':'3219cfc6f01bcd218441f67466475f27b05174fd462c40c8a4053d9753a1b281',
           'toby2_lhead.pt':'d0c278bba6b87369f79e1cd8d89ba11227fdfd173734aeba52f001d2e78497da',
@@ -38,12 +40,8 @@ def sha(path):
     return h.hexdigest()
 
 def download(url, path):
-    print('Download:',url,flush=True)
-    path.parent.mkdir(parents=True,exist_ok=True)
-    tmp=path.with_suffix(path.suffix+'.part')
-    request=urllib.request.Request(url,headers={'User-Agent':'Toby-macOS-port/2.0'})
-    with urllib.request.urlopen(request,timeout=120) as r,tmp.open('wb') as f: shutil.copyfileobj(r,f)
-    tmp.replace(path)
+    dependencies.fetch(url, path, CONSENT)
+
 
 def assets(folder):
     nets=REPO/'nets'
@@ -76,16 +74,8 @@ def assets(folder):
         assert sha(nets/name)==want,'Asset hash mismatch: '+name
 
 def environment(python):
-    if python:return python.absolute()
-    uv=shutil.which('uv')
-    if not uv:raise SystemExit('Install uv first (see macos/docs/BUILD.md), or pass --python with a build-venv interpreter')
-    env=dict(os.environ,UV_PYTHON_INSTALL_DIR=str(WORK/'python'),UV_CACHE_DIR=str(WORK/'uv-cache'))
-    run([uv,'python','install','3.12.15','--no-bin'],env=env)
-    interpreters=list((WORK/'python').glob('cpython-3.12.15-macos-aarch64-*/bin/python3.12'));assert len(interpreters)==1
-    venv=WORK/'venv'
-    if not (venv/'bin/python').exists():run([uv,'venv','--python',interpreters[0],venv],env=env)
-    run([uv,'pip','install','--python',venv/'bin/python','-r',REPO/'macos/requirements-lock.txt'],env=env)
-    return venv/'bin/python'
+    return dependencies.environment(REPO, WORK, python, CONSENT)
+
 
 def lc0(args):
     source=args.lc0_source
@@ -98,12 +88,13 @@ def lc0(args):
             with tarfile.open(tar) as z:z.extractall(unpack,filter='data')
             dirs=list(unpack.iterdir());assert len(dirs)==1;dirs[0].rename(source)
     if args.lc0:return args.lc0.resolve(),source.resolve()
+    dependencies.prefetch_lc0(source, CONSENT)
     build=WORK/'lc0-build'
     env=dict(os.environ,CC='/usr/bin/clang',CXX='/usr/bin/clang++',MACOSX_DEPLOYMENT_TARGET='14.0')
     if not (build/'build.ninja').exists():
         run(['meson','setup',build,source,'--buildtype=release','-Dmetal=enabled','-Dplain_cuda=false','-Dcudnn=false',
              '-Dblas=false','-Dopenblas=false','-Daccelerate=false','-Donnx=false','-Dgtest=false','-Dispc=false',
-             '-Dnative_arch=false','-Ddefault_backend=metal'],env=env)
+             '-Dnative_arch=false','-Ddefault_backend=metal','--wrap-mode=nodownload'],env=env)
     run(['meson','compile','-C',build,'-j','6'],env=env)
     run(['/usr/bin/codesign','--force','--sign','-',build/'lc0'])
     return build/'lc0',source.resolve()
@@ -127,8 +118,8 @@ def stockfish(args):
     return source/'stockfish-macos-universal',source
 
 def freeze(args):
-    assets(args.assets_from)
     python=environment(args.python)
+    assets(args.assets_from)
     leela,leela_source=lc0(args);sf,sf_source=stockfish(args)
     cmd=[python,'-m','PyInstaller','--noconfirm','--clean','--onedir','--name','toby','--target-arch','arm64',
          '--distpath',WORK/'frozen','--workpath',WORK/'pyinstaller','--specpath',WORK,'--paths',REPO,'--paths',REPO/'toby2net']
@@ -200,9 +191,13 @@ def package():
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--package-only',action='store_true')
+    p.add_argument('--check-dependencies',action='store_true',help='Only inspect prerequisites; never download or install')
     for name in ['assets-from','python','stockfish','stockfish-source','lc0','lc0-source']:p.add_argument('--'+name,type=Path)
     args=p.parse_args()
     assert sys.platform=='darwin' and platform.machine()=='arm64','Build on an Apple Silicon Mac'
+    if args.check_dependencies:
+        sys.exit(0 if dependencies.check_dependencies(REPO,WORK,args.python) else 1)
+    if args.package_only:dependencies.ensure_apple(CONSENT)
     WORK.mkdir(parents=True,exist_ok=True);OUT.mkdir(parents=True,exist_ok=True)
     if not args.package_only:freeze(args)
     package()

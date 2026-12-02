@@ -38,3 +38,5 @@ This build does not automatically alter any chess application's settings. Add th
 Keep the full package together if using the portable ZIP. Runtime assets are resolved relative to the executable.
 
 **Original Accurate architecture:** Stockfish supplies candidate move evaluations; Lc0's 1,024-node BT3 search supplies additional inputs to the Accurate head. Both engines were already part of upstream Accurate. The macOS port replaces the NVIDIA/CUDA execution path with Apple Metal; it does not introduce Lc0 as a replacement for Stockfish.
+
+Build from this checkout with `bash macos/build.sh`. Every missing tool/package or network download needs its own explicit terminal confirmation; default is No. No Homebrew or Python is required before this bootstrap. See BUILD.md for Apple installer interaction and noninteractive behavior.

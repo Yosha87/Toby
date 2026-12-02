@@ -4,32 +4,44 @@ Original Toby: https://github.com/Yosha87/Toby (AGPL-3.0).
 This port starts from upstream `c86cc50b1b9da18cfe76aa6c46f2d4c292607b0d` and adds the changes listed in CHANGES.md.
 Run the following from the root of **this macOS fork**, which includes the `macos/` directory, modified `toby_uci.py` and `macos_entry.py`.
 
-## Prerequisites
+## Start on a fresh Mac — explicit consent for every installation
 
-- Apple Silicon Mac, macOS 14+. Actual build/test host: macOS 27.2.1, arm64.
-- Xcode Command Line Tools: run `xcode-select --install` if not already installed, then accept the license/install prompts. Check with `xcrun --find clang`.
-- A Python 3.12 or newer to run the build script. Its dependency environment uses portable CPython **3.12.15**.
-- Git, uv, Meson and Ninja. With Homebrew available: `brew install python@3.12 uv meson ninja`.
-- Internet access for the first build and several GB of free storage. The B network alone is 371 MB; the completed payload also contains PyTorch, BT3 and corresponding sources.
-- Apple command-line `codesign`, `ditto`, `pkgbuild`, `pkgutil`, `otool`, and `sandbox-exec` are used. Build without sudo.
+- Apple Silicon Mac with macOS 14 or newer, internet access and several GB of free storage.
+- Start the Python-free wrapper with the macOS-provided Bash; no preinstalled Homebrew, Python, uv, Meson or Ninja is required.
+- Missing Apple Command Line Tools/SDK open Apple's installer only after your approval. Complete Apple's own license/administrator prompts and return to the terminal. The script rechecks completion.
+- Missing uv is installed only in the project after approval, from a pinned official binary whose SHA-256 is verified before execution. No Homebrew or shell-profile modification is performed.
+- Portable CPython is installed into the project only after its own confirmation.
+- Each missing or mismatched Python package, including Meson, Ninja and build backends, is proposed separately with version, destination and command. Default is **No**. The build never modifies global/system Python.
+- Network asset/source downloads also require explicit confirmation. Meson is forbidden from silently downloading subprojects; Abseil is prefetched with approval and a hash check.
+- Rejected, empty, EOF or noninteractive confirmation aborts before that step. Previously approved installations remain reusable. There is no blanket `--yes` switch.
 
 ## Clean build
 
 ```bash
-git clone <URL-OF-THE-MACOS-FORK> Toby-macos
+git clone --branch macos/accurate-metal https://github.com/roleise/Toby.git Toby-macos
 cd Toby-macos
-python3.12 macos/scripts/build.py
+bash macos/build.sh
 ```
 
-The placeholder is the eventual fork URL, not Yosha's unchanged upstream. A local checkout of the macOS branch containing these files can be used directly.
+Alternatively extract a source ZIP of this branch and run the same Bash command in its root. The current published binary installer already bundles runtime dependencies and needs none of these developer tools.
+
+Read-only inspection, without installing anything:
+
+```bash
+bash macos/build.sh --check-dependencies
+```
+
+Run the bootstrap from an interactive terminal and answer each prompt individually with `j`/`ja` or `y`/`yes`. Empty input means No. Noninteractive build jobs must provision all requirements and assets beforehand; piping `yes` does not bypass the consent checks. The OS-provided shell/download utilities and a supported macOS installation are assumed; the script cannot repair a damaged operating system.
+
+Advanced users with Python 3.12+ may invoke `python3.12 macos/scripts/build.py` directly. It performs the same consent-gated dependency/download checks. `--python` must name an existing virtual environment; missing pinned requirements inside it still need individual consent. For a first build without Python, use the Bash wrapper.
 
 The build script performs these steps:
 
 1. Verifies the small network/calibration files against the hashes listed in `HASHES`.
 2. If `nets/toby2_b.pt` is absent, downloads the official Toby 2.0 Linux-light archive named in `https://toby.tribychess.org/toby_manifest.json`, checks its archive SHA-256, extracts only B, and checks B's published SHA-256.
 3. If BT3 is absent, downloads it from `https://storage.lczero.org/files/networks-contrib/BT3-768x15x24h-swa-2790000.pb.gz` and checks its SHA-256. If direct storage access is refused, it downloads and verifies the official Toby Linux-full archive from the same manifest and extracts only BT3. This fallback downloads approximately 3.7 GB; supplying verified existing assets avoids it.
-4. Installs portable CPython 3.12.15 under `.build/macos/python`, creates a venv, and installs the exact versions in `macos/requirements-lock.txt` (including PyTorch 2.7.1, NumPy 2.2.6, chess 1.11.2 and PyInstaller 6.22.3).
-5. Downloads Lc0 tag `v0.32.1`, builds its unmodified source with Metal enabled and CUDA/BLAS/ONNX/ISPC/tests disabled, then ad-hoc signs it. Meson fetches the Abseil subproject using its upstream hash-pinned wrap file.
+4. With separate confirmations, installs portable CPython 3.12.15 under `.build/macos/python`, creates a venv, and proposes each missing exact version in `macos/requirements-lock.txt` (including PyTorch 2.7.1, NumPy 2.2.6, chess 1.11.2 and PyInstaller 6.22.3).
+5. After consent, downloads Lc0 tag `v0.32.1`, builds its unmodified source with Metal enabled and CUDA/BLAS/ONNX/ISPC/tests disabled, then ad-hoc signs it. Abseil is fetched separately after consent and checked against its upstream hash-pinned wrap file. Meson runs with `--wrap-mode=nodownload`, so it cannot install hidden build dependencies.
 6. Downloads the official Stockfish 19 macOS universal release with its corresponding source; checks the GitHub asset digest if supplied.
 7. Freezes the Python engine with PyInstaller as an arm64 onedir runtime. It includes dynamic Toby modules, torch/numpy/chess metadata and the required shared libraries.
 8. Adds the network assets, Stockfish, Lc0, launcher scripts, AGPL license, third-party notices, complete corresponding source and documentation. The produced Accurate config pins the exact bundled Lc0 SHA-256.
@@ -60,7 +72,7 @@ python3.12 macos/scripts/build.py \
   --stockfish-source dependencies/stockfish
 ```
 
-`--python` must refer to a venv containing the exact lockfile dependencies, built with an appropriately portable Python. Using a recent Homebrew Python may raise the minimum macOS requirement; the initial Homebrew Python on the test host required macOS 27, which is why the released engine uses portable CPython.
+`--python` must refer to an existing Python 3.12 venv built with an appropriately portable interpreter. Every missing or mismatched lockfile dependency is then proposed individually for installation into that venv, not into system Python. Using a recent Homebrew Python may raise the minimum macOS requirement; the initial Homebrew Python on the test host required macOS 27, which is why the released engine uses portable CPython.
 
 The actual Lc0 build command is equivalent to:
 
@@ -69,7 +81,7 @@ export CC=/usr/bin/clang CXX=/usr/bin/clang++ MACOSX_DEPLOYMENT_TARGET=14.0
 meson setup lc0-build lc0-source --buildtype=release \
   -Dmetal=enabled -Dplain_cuda=false -Dcudnn=false \
   -Dblas=false -Dopenblas=false -Daccelerate=false -Donnx=false \
-  -Dgtest=false -Dispc=false -Dnative_arch=false -Ddefault_backend=metal
+  -Dgtest=false -Dispc=false -Dnative_arch=false -Ddefault_backend=metal --wrap-mode=nodownload
 meson compile -C lc0-build -j 6
 codesign --force --sign - lc0-build/lc0
 ```
@@ -133,3 +145,7 @@ TOBY_LC0=.build/macos/lc0-build/lc0 TOBY2_PRODUCT=Accurate .build/macos/venv/bin
 ```
 
 For validation without GPU hardware, run `python3 macos/scripts/test_platform_policy.py`. It checks Windows/Linux CPU/CUDA selection and the isolated CUDA/Metal configs; it does not replace native Windows/Linux build tests.
+
+## Bootstrap regression tests
+
+Run `python3 macos/scripts/test_bootstrap.py` to test affirmative/default-deny/declined/noninteractive consent, per-package ordering, source-build dependency isolation, native Apple-tool paths, UV hash checks and shell argument forwarding. The tests mock installers/network except isolated shell denial cases; they do not install system packages. Additional practical evidence under macos/reports records approved installs in a disposable venv and the SHA-verified official uv bootstrap. No Apple installer was tested on a physically fresh second Mac.
