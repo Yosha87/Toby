@@ -39,6 +39,7 @@ These terms apply to Toby's own code and files (copyright © 2026 Yosha Iglesias
 This note is not legal advice.
 
 
-## Local macOS port
+## macOS port
 
-This fork adds Apple Metal/MPS support, an Lc0/Metal Accurate path, relocatable packaging and a macOS installer. See macos/docs/CHANGES.md. Original Toby by Yosha Iglesias: https://github.com/Yosha87/Toby. Toby and these modifications remain under AGPL-3.0; the original LICENSE and third-party notices are retained.
+The macOS port in `macos/` (Apple Metal support, Accurate on Apple Metal, packaging and installer) was contributed by Robert Leisenz,
+under AGPL-3.0. See macos/docs/CHANGES.md.

@@ -1,7 +1,6 @@
 # Toby 2.0 for macOS — Standard and Accurate on Apple Metal
 
-Local Apple Silicon port `2.0-macos.2` of **Toby — The Oracle By Yosha**, by Yosha Iglesias.
-Original repository: **https://github.com/Yosha87/Toby**.
+Apple Silicon port of **Toby - The Oracle By Yosha** (version `2.0-macos.2`), by Robert Leisenz.
 Upstream baseline: `c86cc50b1b9da18cfe76aa6c46f2d4c292607b0d`.
 Toby and these local modifications retain the **AGPL-3.0** license. See the original `LICENSE` and `NOTICE.md`.
 
@@ -26,7 +25,7 @@ Rapid and Blitz leave that head off by the original upstream cadence rule. This 
 The first Accurate readiness check took about 14 seconds here; a GUI must allow sufficient startup time (60 seconds recommended where configurable).
 If the original self-check fails, Toby explicitly reports its Standard fallback.
 
-Documentation in an installed package is under `docs/`; in the fork it is under `macos/docs/`:
+Documentation in an installed package is under `docs/`; in this repository it is under `macos/docs/`:
 
 - `INSTALLATION.md`: installer and setup for Nibbler, HIARCS, RuruChess, ChessRoller, En Croissant and Scid.
 - `BUILD.md`: complete source-to-ZIP/PKG build instructions and optional signing.

@@ -39,7 +39,7 @@ $NetSha = @{
   'toby2_level.pt'       = '6e83ce50c7d688847f5ad8be5c855c2638b6b678004b617ec70e8a639bb7f6ce'
   'toby2_level_cal.json' = '1a104601c5b093ec021d3eb63c057d1206c8f36fc7f1e040765ef56f2efd1e22'
   'toby2_standard.json'  = '395670f85615c0f638c9284e1115a8579fac979d5d7b477a6257147a2f17a1a4'
-  'toby2_accurate.json'  = 'bd2c7884a86feacb2296c16a79eb750dead0db09ee050fc2feed98d8a1bc346d'
+  'toby2_accurate.json'  = 'b1b896986eb14f3bfcea20e77be7da1de10df2b3897138a3a62768e4424210be'
 }
 # Python packages, the versions frozen into the 2.0 packages
 $Torch = '2.14.1'

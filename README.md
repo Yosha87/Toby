@@ -1,5 +1,3 @@
-> macOS fork: see [macos/README.md](macos/README.md) for the Apple Silicon Metal/Accurate port, installer and build instructions. Original project: https://github.com/Yosha87/Toby.
-
 <p align="center"><img src="docs/icon.png" width="160" alt="Toby"></p>
 
 # Toby - The Oracle By Yosha
@@ -28,7 +26,7 @@ moves they are likely to play, blunders included.
   chances of winning, drawing and losing, for the players' ratings and the time control.
 * **Calculation:** Stockfish 19 computes the value of each candidate move; Toby uses it to correct the network, for example to keep
   blunders as frequent as in real games.
-* **Accurate** (with an NVIDIA graphics card, classical games): a Leela search adds a second look at each move.
+* **Accurate** (with an NVIDIA graphics card or an Apple Silicon Mac, classical games): a Leela search adds a second look at each move.
 
 Toby is the full version of [Oracle](https://github.com/Yosha87/Oracle) (2024), the proof of concept of this approach. *Yosha Iglesias*
 
@@ -51,10 +49,14 @@ On 2,201 over-the-board classical games kept out of training, Toby 2 finds the m
 Unzip, then add `Toby/toby.exe` (Linux: `Toby/toby`) as a UCI engine. With Siby: Tools > Add an engine > Toby. Checksums:
 [toby_manifest.json](https://toby.tribychess.org/toby_manifest.json).
 
-## Running from source (other systems, such as macOS)
+**macOS** (Apple Silicon, macOS 14 or newer): a port by Robert Leisenz, Standard and Accurate on Apple Metal. Installer, build and
+tests: [macos/](macos/README.md); ready-made packages: [his release](https://github.com/roleise/Toby/releases/tag/v2.0-macos.2) (the
+installer is not notarized by Apple). It was tested on Robert's Mac, not on ours.
 
-There is no official macOS package yet. Toby 2 Standard runs from this repository on any system with Python 3.11 (tested on Linux; on
-macOS it is unofficial). Accurate needs an NVIDIA graphics card and is not available on Macs.
+## Running from source (other systems)
+
+On a Mac, use the macOS port above. Elsewhere, Toby 2 Standard runs from this repository on any system with Python 3.11 (tested on
+Linux). Accurate needs an NVIDIA graphics card.
 
 1. Clone this repository.
 2. Put the network `toby2_b.pt` (371 MB, too large for a GitHub repository) in `nets/`: download any 2.0 package from
