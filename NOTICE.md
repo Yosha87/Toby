@@ -37,3 +37,8 @@ These terms apply to Toby's own code and files (copyright © 2026 Yosha Iglesias
    trademarks or service marks, except as required to give the attribution of point 1.
 
 This note is not legal advice.
+
+
+## Local macOS port
+
+This fork adds Apple Metal/MPS support, an Lc0/Metal Accurate path, relocatable packaging and a macOS installer. See macos/docs/CHANGES.md. Original Toby by Yosha Iglesias: https://github.com/Yosha87/Toby. Toby and these modifications remain under AGPL-3.0; the original LICENSE and third-party notices are retained.

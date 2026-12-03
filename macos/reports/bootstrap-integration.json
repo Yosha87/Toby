@@ -1,0 +1,16 @@
+{
+  "passed": true,
+  "approved_packages": [
+    "packaging==26.4",
+    "setuptools==84.2.1",
+    "wheel==0.45.1",
+    "chess==1.11.2",
+    "meson==1.12.1",
+    "ninja==1.13.2"
+  ],
+  "approval_count": 6,
+  "repeat_run_required_no_installation": true,
+  "source_distribution_without_build_isolation_passed": true,
+  "native_meson_and_ninja_executables_passed": true,
+  "scope": "Real PyPI installs into a disposable project venv with explicit test-harness approvals; no system/global packages changed."
+}
