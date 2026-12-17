@@ -82,9 +82,10 @@ Check: `uci` prints `info string toby version 2.0`, and no line says a file is m
 | Option | Meaning |
 |---|---|
 | `White Rating`, `Black Rating` | The ratings of the two players. |
-| `Rating Source` | FIDE (over the board), Lichess or Chess.com (online): Classical, Rapid or Blitz lists. |
-| `Time Control` | Classical, Rapid or Blitz. |
+| `Rating Source` | FIDE (over the board), Lichess or Chess.com (online): Classical, Rapid or Blitz lists; Lichess Bullet (converted with the Lichess Blitz table, as in Toby 2's training data). |
+| `Time Control` | Classical, Rapid, Blitz or Bullet. Bullet: online play, no blunder penalty; the clocks come from `go wtime btime`. Below 10 s on the clock (without `movetime`), the network answers alone, without Stockfish values. |
 | `Base Time`, `Increment` | The game's time control in seconds (base time, increment); 0 / -1 (default): unknown, or the increment taken from the `go` command. |
+| `Temperature` | Temperature of the drawn move when Toby plays a game (hidden `Mode` = Human), in hundredths; the probabilities shown never change. -1 (default): 1.2 in Bullet, 1.0 otherwise; 0: the most likely move. |
 | `Toby 2 Product` | Standard (any computer) or Accurate (NVIDIA graphics card, classical; listed only where it can run). |
 | `Network Device` | Where the network runs: Auto (default: the product's choice), CPU or GPU. |
 | `Network Threads`, `Stockfish Threads` | Processor threads of the network and of Stockfish; 0 (default): automatic. |
