@@ -1,0 +1,25 @@
+{
+  "passed": true,
+  "readonly_payload": true,
+  "network_disabled": true,
+  "developer_home_denied": true,
+  "fresh_home": true,
+  "path_with_spaces_and_unicode": true,
+  "different_working_directory": true,
+  "tests": [
+    {
+      "launcher": "toby-accurate",
+      "bestmove": "e2e4",
+      "seconds": 23.382742417001282
+    },
+    {
+      "launcher": "toby-cpu",
+      "bestmove": "e2e4",
+      "seconds": 2.446013332999428
+    }
+  ],
+  "source_zip_checkout_verified": true,
+  "build_paths_independent_of_cwd": true,
+  "local_dependency_directories_excluded": true,
+  "scope": "Isolated processes on the same Apple Silicon/macOS host; not a physical second Mac or separate OS installation."
+}

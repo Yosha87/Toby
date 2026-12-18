@@ -1,0 +1,92 @@
+{
+  "passed": true,
+  "separate_cuda_and_metal_configs": true,
+  "unchanged_selfcheck_and_model_hashes": true,
+  "tests": [
+    {
+      "platform": "linux",
+      "selection": "Auto",
+      "config_device": "cpu",
+      "expected": "cpu",
+      "passed": true
+    },
+    {
+      "platform": "linux",
+      "selection": "Auto",
+      "config_device": "cuda",
+      "expected": "cuda",
+      "passed": true
+    },
+    {
+      "platform": "linux",
+      "selection": "CPU",
+      "config_device": "cuda",
+      "expected": "cpu",
+      "passed": true
+    },
+    {
+      "platform": "linux",
+      "selection": "GPU",
+      "config_device": "cuda",
+      "expected": "cpu",
+      "passed": true
+    },
+    {
+      "platform": "win32",
+      "selection": "Auto",
+      "config_device": "cpu",
+      "expected": "cpu",
+      "passed": true
+    },
+    {
+      "platform": "win32",
+      "selection": "Auto",
+      "config_device": "cuda",
+      "expected": "cuda",
+      "passed": true
+    },
+    {
+      "platform": "win32",
+      "selection": "CPU",
+      "config_device": "cuda",
+      "expected": "cpu",
+      "passed": true
+    },
+    {
+      "platform": "win32",
+      "selection": "GPU",
+      "config_device": "cuda",
+      "expected": "cpu",
+      "passed": true
+    },
+    {
+      "platform": "darwin",
+      "selection": "Auto",
+      "config_device": "cpu",
+      "expected": "mps",
+      "passed": true
+    },
+    {
+      "platform": "darwin",
+      "selection": "Auto",
+      "config_device": "cuda",
+      "expected": "mps",
+      "passed": true
+    },
+    {
+      "platform": "darwin",
+      "selection": "CPU",
+      "config_device": "cuda",
+      "expected": "cpu",
+      "passed": true
+    },
+    {
+      "platform": "darwin",
+      "selection": "GPU",
+      "config_device": "cuda",
+      "expected": "mps",
+      "passed": true
+    }
+  ],
+  "scope": "Mocked platform/device probes; not Windows/Linux hardware builds."
+}

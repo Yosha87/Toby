@@ -1,0 +1,15 @@
+{
+  "passed": true,
+  "installer_location": "/Applications/Toby Chess",
+  "payload_files_verified": 4246,
+  "excluded_volatile_metadata": [
+    ".DS_Store"
+  ],
+  "pkg_sha256": "f0a94c425e15f1614595ed1238158461be9da7c5126dc1f03408cf09982449e6",
+  "zip_crc_passed": true,
+  "original_agpl_license_preserved": true,
+  "installer_has_no_install_scripts": true,
+  "runtime_acceptance_report": "frozen-accurate-release.json",
+  "notarized": false,
+  "installer_signed": false
+}

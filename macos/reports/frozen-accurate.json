@@ -1,0 +1,104 @@
+{
+  "version": "2.0-macos.2",
+  "macos": "27.2.1",
+  "architecture": "arm64",
+  "upstream": {
+    "commit": "c86cc50b1b9da18cfe76aa6c46f2d4c292607b0d",
+    "verified_files": 72,
+    "repository": "https://github.com/Yosha87/Toby"
+  },
+  "tests": [
+    {
+      "product": "Accurate",
+      "cadence": "Classical",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "bestmove": "e2e4",
+      "seconds": 6.268859416999476,
+      "path": {
+        "network": "toby2_b.pt",
+        "sha256": "3219cfc6f01bcd21",
+        "source_model": "model_10M.pt",
+        "runtime": "torch",
+        "device": "mps",
+        "dtype": "fp32",
+        "head_file": "toby2_lhead.pt",
+        "head_sha256": "d0c278bba6b87369",
+        "candidates": "Network",
+        "values": "Stockfish V2",
+        "candidate_pass": "masked",
+        "head": "on",
+        "leela": "lc0 1024 nodes metal, 20 moves visited, Apple Metal (Lc0 0.32.1); self-check passed (3 positions, max |d share| 0.0137, |d root| 0.0078, 13.0s)",
+        "blunder_penalty": "beta 0.0000",
+        "product": "Toby 2 Accurate",
+        "config_sha256": "4bc477f7f12b6489",
+        "cadence": "classical",
+        "clock": "cadence only"
+      }
+    },
+    {
+      "product": "Accurate",
+      "cadence": "Classical",
+      "fen": "r1b1k2r/p3ppbp/2pp2pn/4P2q/8/1N3N2/PPP2PPP/R1BQR1K1 b kq - 0 1",
+      "bestmove": "d6e5",
+      "seconds": 4.9977285000022675,
+      "path": {
+        "network": "toby2_b.pt",
+        "sha256": "3219cfc6f01bcd21",
+        "source_model": "model_10M.pt",
+        "runtime": "torch",
+        "device": "mps",
+        "dtype": "fp32",
+        "head_file": "toby2_lhead.pt",
+        "head_sha256": "d0c278bba6b87369",
+        "candidates": "Network",
+        "values": "Stockfish V2",
+        "candidate_pass": "masked",
+        "head": "on",
+        "leela": "lc0 1024 nodes metal, 7 moves visited, Apple Metal (Lc0 0.32.1); self-check passed (3 positions, max |d share| 0.0137, |d root| 0.0078, 13.0s)",
+        "blunder_penalty": "beta 0.0000",
+        "product": "Toby 2 Accurate",
+        "config_sha256": "4bc477f7f12b6489",
+        "cadence": "classical",
+        "clock": "cadence only"
+      }
+    },
+    {
+      "product": "Accurate",
+      "cadence": "Rapid",
+      "bestmove": "e2e4",
+      "head": "off (upstream cadence rule)"
+    },
+    {
+      "product": "Accurate",
+      "cadence": "Blitz",
+      "bestmove": "e2e4",
+      "head": "off (upstream cadence rule)"
+    },
+    {
+      "launcher": "toby-nibbler",
+      "bestmove": "e2e4"
+    },
+    {
+      "launcher": "toby-human",
+      "bestmove": "e2e4"
+    },
+    {
+      "launcher": "toby-accurate-nibbler",
+      "bestmove": "e2e4"
+    }
+  ],
+  "accurate_ready_seconds": 14.222808082999109,
+  "product_and_device_switch": "Accurate/Metal -> Standard/CPU passed",
+  "reported_fallback_on_missing_lc0": true,
+  "passed": true,
+  "denied_path_roles": [
+    "package-manager-prefix",
+    "python-build-environment",
+    "portable-python-installation",
+    "standard-source-tree",
+    "accurate-source-tree",
+    "original-runtime-directory",
+    "previous-engine-installations"
+  ],
+  "path_redaction": "Workstation-specific absolute paths omitted; measured results and acceptance outcomes are unchanged."
+}

@@ -21,11 +21,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 PUB = ROOT / "public_release"
 OUT = ROOT / "package_build_linux"
-MAIA_REPO = Path(os.environ.get("TOBY_MAIA_REPO", "/opt/toby-build/maia3"))
+MAIA_REPO = Path(os.environ.get("TOBY_MAIA_REPO", str(ROOT / "maia3")))
 MAIA_WEIGHTS = Path(os.environ.get("TOBY_MAIA_WEIGHTS") or next(Path.home().glob(".cache/huggingface/hub/models--UofTCSSLab--Maia3-79M/snapshots/*/maia3-79m.pt"), "/nonexistent/maia3-79m.pt"))
 MAIA_FT = Path(os.environ.get("TOBY_MAIA_FT", str(ROOT / "maia" / "maia3-79m-ft-classical.pt")))   # fine-tuned Maia (Classical; Git LFS)
 SHIP_MAIA = os.environ.get("TOBY_SHIP_MAIA") == "1"   # 2.2.1: Toby 1.0 / Maia are left out (default); TOBY_SHIP_MAIA=1 = the 2.2 layout with maia/
-STOCKFISH = Path(os.environ.get("TOBY_STOCKFISH", "/opt/toby-build/sf19/stockfish/stockfish-linux-x86-64-universal"))
+STOCKFISH = Path(os.environ.get("TOBY_STOCKFISH", str(ROOT / "stockfish" / "stockfish-linux-x86-64-universal")))
 TOBY2_WEIGHTS = Path(os.environ.get("TOBY2_WEIGHTS", str(ROOT / "nets" / "toby2_b.pt")))   # Toby 2's network B (toby2.py export), shipped as nets/toby2_b.pt
 # shipped next to it in nets/ (same names in the folder of TOBY2_WEIGHTS): the Standard product file, the level head and its calibration
 TOBY2_LIGHT_FILES = ("toby2_standard.json", "toby2_level.pt", "toby2_level_cal.json")
@@ -164,7 +164,7 @@ def archive():
 
 
 LC0_DIR = Path(os.environ.get("TOBY_LC0_DIR_LINUX", "/nonexistent"))
-NET = Path(os.environ.get("TOBY_NET", "/opt/toby-build/nets/BT3-768x15x24h-swa-2790000.pb.gz"))
+NET = Path(os.environ.get("TOBY_NET", str(ROOT / "nets" / "BT3-768x15x24h-swa-2790000.pb.gz")))
 LC0_CPU_DIR = Path(os.environ["TOBY_LC0_CPU_DIR_LINUX"]) if os.environ.get("TOBY_LC0_CPU_DIR_LINUX") else None   # Toby-linux-light's Leela (CPU)
 LC0_CPU_BACKEND = os.environ.get("TOBY_LC0_CPU_BACKEND", "")      # the backend that passed the policy gate (e.g. onnx-cpu)
 LC0_GPU_BACKEND = os.environ.get("TOBY_LC0_GPU_BACKEND") or "cuda"   # Toby-linux-full: always write toby_backend.txt (cuda by default), so Toby skips the lc0 build at once when no NVIDIA GPU answers

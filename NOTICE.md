@@ -37,3 +37,9 @@ These terms apply to Toby's own code and files (copyright © 2026 Yosha Iglesias
    trademarks or service marks, except as required to give the attribution of point 1.
 
 This note is not legal advice.
+
+
+## macOS port
+
+The macOS port in `macos/` (Apple Metal support, Accurate on Apple Metal, packaging and installer) was contributed by Robert Leisenz,
+under AGPL-3.0. See macos/docs/CHANGES.md.

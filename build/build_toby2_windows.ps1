@@ -3,7 +3,7 @@
 # Toby-full-20261122-2.0-test.zip (sha256 62ec2bae...) from toby-dev commit d61cd73, on Windows Server 2022.
 #
 # Usage (PowerShell, as administrator, on a fresh Windows 10/11 or Server 2022 x64):
-#   .\build_toby2_windows.ps1 -Source C:\src\toby -Nets C:\src\toby2_nets [-Work C:\build] [-ReleaseDate 20261122-2.0]
+#   .\build_toby2_windows.ps1 -Source .\toby-source -Nets .\nets [-Work .\build-work] [-ReleaseDate 20261218-2.1]
 #     -Source  a checkout of this public repository (github.com/yosha87/toby) at the release commit
 #     -Nets    a folder with the six Toby 2 files (their sha256 are checked below):
 #              toby2_b.pt, toby2_lhead.pt, toby2_level.pt, toby2_level_cal.json,
@@ -14,11 +14,13 @@
 param(
   [Parameter(Mandatory = $true)][string]$Source,
   [Parameter(Mandatory = $true)][string]$Nets,
-  [string]$Work = 'C:\build',
+  [string]$Work = (Join-Path $PSScriptRoot '.build'),
   [string]$ReleaseDate = '20261122-2.0'
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+$PythonRoot = Join-Path $Work 'python'
+$PythonExe = Join-Path $PythonRoot 'python.exe'
 [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
 
 # Pinned inputs
@@ -52,9 +54,9 @@ New-Item -ItemType Directory -Force $Work, "$Work\dl", "$Work\t2", "$Work\lc0", 
 foreach ($f in $NetSha.Keys) { Copy-Item (Join-Path $Nets $f) "$Work\t2\$f" -Force; Need "$Work\t2\$f" $NetSha[$f] }
 
 # 2. Python 3.12.8 and the VC++ 2015-2022 runtime
-if (-not (Test-Path C:\Python312\python.exe)) {
+if (-not (Test-Path $PythonExe)) {
   Invoke-WebRequest -UseBasicParsing $PythonUrl -OutFile "$Work\dl\python.exe"
-  Start-Process -Wait "$Work\dl\python.exe" -ArgumentList '/quiet InstallAllUsers=1 TargetDir=C:\Python312 PrependPath=0 Include_test=0 Include_launcher=0'
+  Start-Process -Wait "$Work\dl\python.exe" -ArgumentList "/quiet InstallAllUsers=1 TargetDir=`"$PythonRoot`" PrependPath=0 Include_test=0 Include_launcher=0"
 }
 Invoke-WebRequest -UseBasicParsing $VcRedistUrl -OutFile "$Work\dl\vc_redist.x64.exe"
 Start-Process -Wait "$Work\dl\vc_redist.x64.exe" -ArgumentList '/install /quiet /norestart'
@@ -82,7 +84,7 @@ Need "$Work\lc0\BT3-768x15x24h-swa-2790000.pb.gz" $Bt3Sha
 
 # 6. Two virtual environments: PyTorch CPU (toby.exe of Toby-light) and CUDA 12.6 (toby.exe of Toby-full)
 foreach ($v in 'cpu', 'cuda') {
-  & C:\Python312\python.exe -m venv "$Work\venv_$v"
+  & $PythonExe -m venv "$Work\venv_$v"
   $vp = "$Work\venv_$v\Scripts\python.exe"
   & $vp -m pip install --quiet --disable-pip-version-check --upgrade pip
   $idx = if ($v -eq 'cpu') { 'https://download.pytorch.org/whl/cpu' } else { 'https://download.pytorch.org/whl/cu126' }
