@@ -45,7 +45,7 @@ sys.path.insert(0, str(HERE))
 from toby_rating_convert import from_fide, to_fide  # noqa: E402
 
 NAME = "Toby - The Oracle By Yosha"
-VERSION = "2.0"   # public name "Toby 2", version 2.0 (Yosha, 2026-11-22) = internal 2.2.2: 2.2.1 (Toby 2.2 without Toby 1.0 / Maia) + the E_A display lines (the version Siby reads in toby_manifest.json and in Toby/VERSION)
+VERSION = "2.1"   # 2.1 (Yosha, 2026-12-18) = 2.0 + Time Control Bullet, Rating Source Lichess Bullet, option Temperature. 2.0: "Toby 2", version 2.0 (Yosha, 2026-11-22) = internal 2.2.2: 2.2.1 (Toby 2.2 without Toby 1.0 / Maia) + the E_A display lines (the version Siby reads in toby_manifest.json and in Toby/VERSION)
 
 if sys.platform == "darwin":
     VERSION += "-macos.2"
@@ -99,11 +99,14 @@ DEVICE = os.environ.get("TOBY_DEVICE", "auto")   # auto: Maia on the NVIDIA GPU 
 MIN_N = 8  # a move needs this many Leela visits for its value to be trusted without a complementary search
 LOG = os.environ.get("TOBY_LOG")
 
-SOURCES = ["FIDE", "Lichess Classical", "Lichess Rapid", "Lichess Blitz", "Chess.com Rapid", "Chess.com Blitz"]
-TIME_CONTROLS = ["Classical", "Rapid", "Blitz"]
+SOURCES = ["FIDE", "Lichess Classical", "Lichess Rapid", "Lichess Blitz", "Lichess Bullet", "Chess.com Rapid", "Chess.com Blitz"]
+TIME_CONTROLS = ["Classical", "Rapid", "Blitz", "Bullet"]
+# Bullet: Toby 2 gets the bullet cadence input (its training data held about 1 M Lichess bullet positions; no blunder penalty, no W/D/L
+# correction, Leela head off as in blitz). Toby 1.0 and the level head have no bullet tables and use their Blitz ones.
+# opts["tc"] is the time control the GUI set, opts["mode"] the one Toby 1.0's tables use (Blitz for Bullet).
 DISPLAYS = ["ChessBase", "Nibbler", "Standard", "Full"]
 DEFAULT_RATING = 2000   # used when neither White Rating nor Black Rating is set
-opts = {"white_rating": 0, "black_rating": 0, "source": "FIDE", "mode": "Classical", "display": DEFAULT_DISPLAY, "move_choice": "prediction",
+opts = {"white_rating": 0, "black_rating": 0, "source": "FIDE", "mode": "Classical", "tc": "Classical", "temperature": -1, "display": DEFAULT_DISPLAY, "move_choice": "prediction",
         "MultiPV": 500, "UCI_ShowWDL": True,
         "calculator": os.environ.get("TOBY_CALCULATOR", "Auto"), "sf_threads": int(os.environ.get("TOBY_SF_THREADS", "0")), "sf_nodes": 0,
         "maia_ft": os.environ.get("TOBY_MAIA_FT_ON", "1") == "1", "maia_threads": int(os.environ.get("TOBY_TORCH_THREADS", "0")),
@@ -278,6 +281,8 @@ def strength_E(rating, source):
         return float(rating)
     platform, cadence = source.lower().split()
     platform = "chesscom" if platform.startswith("chess.com") else "lichess"
+    if platform == "lichess" and cadence == "bullet":   # Lichess bullet: the blitz table, as in Toby 2's training data
+        cadence = "blitz"
     return float(to_fide(rating, platform, cadence))
 
 
@@ -2005,6 +2010,8 @@ MAX_ELO_GAP = 500   # largest Elo gap between the two players taken into account
 
 def venue():
     """'online' when the rating source is a platform (Lichess / Chess.com) in Rapid or Blitz, else 'otb' (over the board; also every Classical game: no online calibration)."""
+    if opts["tc"] == "Bullet":   # bullet: online only (every bullet game of the training data is a Lichess game)
+        return "online"
     return "online" if opts["source"] != "FIDE" and opts["mode"] != "Classical" else "otb"
 
 
@@ -2514,6 +2521,19 @@ def ends_in_draw(b, u):
         b.pop()
 
 
+BULLET_TEMPERATURE = 1.2   # bullet sample of 1,869 Lichess positions (Nov-Dec 2026): T 1.2 at the draw kept top-1, improved the log-likelihood in
+# both game halves and in four rating bands of five (+0.003 to +0.068; below 1200 -0.003, n.s.), and brought the drawn blunder rate closer to real play
+
+
+def play_temperature():
+    """Temperature of the drawn move (human mode only; the probabilities shown never change): option Temperature in hundredths,
+    -1 = by time control (1.2 in Bullet, 1.0 otherwise), 0 = the most likely move."""
+    t = opts.get("temperature", -1)
+    if t < 0:
+        return BULLET_TEMPERATURE if opts.get("tc") == "Bullet" else 1.0
+    return t / 100.0
+
+
 def pick_move(dist, b=None):
     """Most likely move by default; random draw from the probabilities only in the (hidden) human mode, meant for a future bot build.
     Draws (only when TOBY_DRAW_ES is set; off by default): a move that ends the game in a draw is worth exactly DRAW_ES to the side to move. When Toby's expected score for the side to
@@ -2522,10 +2542,11 @@ def pick_move(dist, b=None):
     human = opts["move_choice"] == "human"
 
     def choose(d):
-        if human:
+        if human and play_temperature() > 0:
             us = list(d)
             lam = play_lambda(PLAY_LOSS["E"]) if PLAY_LOSS.get("loss") else 0.0
-            ws = [d[u] * (math.exp(-lam * PLAY_LOSS["loss"].get(u, 0.0)) if lam else 1.0) for u in us]
+            T = play_temperature()
+            ws = [(d[u] ** (1.0 / T) if T != 1.0 else d[u]) * (math.exp(-lam * PLAY_LOSS["loss"].get(u, 0.0)) if lam else 1.0) for u in us]
             return random.choices(us, weights=ws)[0]
         return max(d, key=d.get)
     u = choose(dist)
@@ -3159,7 +3180,7 @@ def t2_side(net, child=False):
         clk, clko = clko, clk
     base = float(opts["t2_base"]) if opts["t2_base"] else None
     inc = float(opts["t2_inc"]) if opts["t2_inc"] >= 0 else (T2_GO_INC[0] if CLOCK is not None else None)
-    return net.side_inputs(base, inc, clk, clko, _T2MOD.TIME_CONTROL_CADENCE[opts["mode"]], venue())
+    return net.side_inputs(base, inc, clk, clko, _T2MOD.TIME_CONTROL_CADENCE[opts["tc"]], venue())
 
 
 def t2_queue_body(c):
@@ -3239,7 +3260,7 @@ def _search_t2(b, E, opp, t0, emit_, movetime):
         out(f"info string Toby 2 unavailable ({T2['error']}): {T1_ANSWERS}")
         return None
     Eo = opp[0] if opp else E
-    mode = opts["mode"]
+    mode = opts["tc"]
     side = t2_side(net)
     values = movetime is None or movetime >= T2_VALUES_BELOW
     src = opts["t2_candidates"]
@@ -3310,7 +3331,7 @@ def y60_spec():
     f = (T2.get("cfg") or {}).get("wdl_correction")
     if not f or _T2MOD is None:
         return None
-    return f.get(_T2MOD.PENALTY_GROUP.get(_T2MOD.TIME_CONTROL_CADENCE[opts["mode"]], ""))
+    return f.get(_T2MOD.PENALTY_GROUP.get(_T2MOD.TIME_CONTROL_CADENCE[opts["tc"]], ""))
 
 
 def y60_share(v_m, E_child, E_opp, rule):
@@ -3777,7 +3798,7 @@ def _search(movetime, infinite=False, bd=None, nested=False):
         t2_say_nn_missing()
     if t2_on() and not stop_flag.is_set():   # Toby 2: network B + Toby 1.0's Stockfish recipe (Toby 1.0 answers only if it fails, and says so)
         E, opp = side_ratings(b)
-        out(f"info string Toby 2: rating {own_rating(b)} ({opts['source']}) -> strength {strength_text(E)}; time control {opts['mode']}; "
+        out(f"info string Toby 2: rating {own_rating(b)} ({opts['source']}) -> strength {strength_text(E)}; time control {opts['tc']}; "
             f"candidates {opts['t2_candidates']}" + (f"; opponent strength {strength_text(opp[0])}" if opp else "; opponent: same rating") + versions_text())
         EV_LAST.clear(); PLAY_LOSS.clear(); ROOT_LAST.clear(); LISTED.clear(); T2_SHOWN.clear()
         EVAL_K[0] = SF_EVAL_MOVES
@@ -3809,7 +3830,7 @@ def _search(movetime, infinite=False, bd=None, nested=False):
     x, lam, gam = rule_params(E)
     emit_ = lambda *a, **k: emit(*a, bd=b, **k)   # the board of THIS search (the global one may already hold the next position)
     opp_txt = f"; opponent strength {strength_text(opp[0])} (Maia input {opp[1]})" if opp else "; opponent: same rating"
-    out(f"info string Toby: rating {own_rating(b)} ({opts['source']}) -> strength {strength_text(E)}; time control {opts['mode']}; precision {'Fast' if (opts.get('hybrid') or opts['calculator'] == 'Stockfish') else 'Accurate' if opts['calculator'] == 'Auto' else 'forced'}{' (hybrid)' if hybrid_on() else ''} (calculator {calculator()}); "
+    out(f"info string Toby: rating {own_rating(b)} ({opts['source']}) -> strength {strength_text(E)}; time control {opts['tc']}{' (Toby 1.0: its Blitz tables)' if opts['tc'] == 'Bullet' else ''}; precision {'Fast' if (opts.get('hybrid') or opts['calculator'] == 'Stockfish') else 'Accurate' if opts['calculator'] == 'Auto' else 'forced'}{' (hybrid)' if hybrid_on() else ''} (calculator {calculator()}); "
         f"Maia input rating {x}" + (" (fine-tuned Maia)" if ft_on() else "") + "; " + (("move model: history network" if hist_on() else "move model: neural corrector") if (network_on() or hist_on()) else f"severity lambda = {lam:.2f}, bonus gamma = {gam:.2f}") + opp_txt + versions_text())
     sf_mode = calculator() == "Stockfish" and CORRECTOR_SF is not None
     hmode = hist_on() and not sf_mode
@@ -4613,6 +4634,7 @@ def uci_options():
         out(f"option name Human Blunder Check type check default {'true' if opts['t2_blunder_check'] else 'false'}")
         out(f"option name Base Time type spin default {opts['t2_base']} min 0 max 36000")
         out(f"option name Increment type spin default {opts['t2_inc']} min -1 max 600")
+    out(f"option name Temperature type spin default {opts['temperature']} min -1 max 300")
     # the "Mode" option (Prediction | Human) is deliberately not advertised: it only matters for a bot build
 
 
@@ -4658,7 +4680,8 @@ def set_option(t):
     elif nm == "Rating Source" and val in SOURCES:
         opts["source"] = val
     elif nm == "Time Control" and val in TIME_CONTROLS:
-        opts["mode"] = val   # lc0 starts at the first search that needs it (start_leela_for_search)
+        opts["tc"] = val
+        opts["mode"] = "Blitz" if val == "Bullet" else val   # lc0 starts at the first search that needs it (start_leela_for_search)
     elif nm == "Mode":
         opts["move_choice"] = "human" if val.lower().startswith("human") else "prediction"
     elif nm == "Move Model" and val in MOVE_MODELS:
@@ -4741,6 +4764,8 @@ def set_option(t):
         opts["t2_base"] = max(0, int(float(val)))
     elif nm == "Increment":
         opts["t2_inc"] = max(-1, int(float(val)))
+    elif nm == "Temperature":
+        opts["temperature"] = max(-1, min(300, int(float(val))))
 
 
 def main():

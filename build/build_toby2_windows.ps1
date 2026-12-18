@@ -3,14 +3,14 @@
 # Toby-full-20261122-2.0-test.zip (sha256 62ec2bae...) from toby-dev commit d61cd73, on Windows Server 2022.
 #
 # Usage (PowerShell, as administrator, on a fresh Windows 10/11 or Server 2022 x64):
-#   .\build_toby2_windows.ps1 -Source .\toby-source -Nets .\nets [-Work .\build-work] [-ReleaseDate 20261122-2.0]
-#     -Source  a checkout of the toby-dev repository at the release commit
+#   .\build_toby2_windows.ps1 -Source .\toby-source -Nets .\nets [-Work .\build-work] [-ReleaseDate 20261218-2.1]
+#     -Source  a checkout of this public repository (github.com/yosha87/toby) at the release commit
 #     -Nets    a folder with the six Toby 2 files (their sha256 are checked below):
 #              toby2_b.pt, toby2_lhead.pt, toby2_level.pt, toby2_level_cal.json,
 #              toby2_standard.json (= nn/pass3/product/toby2_standard_c2gap.json),
 #              toby2_accurate.json (= nn/pass3/product/toby2_accurate_c2gap.json)
 #     toby2_level_cal.json can be made with: python nn/level_t2/lh/merge_ea_display.py <out>
-# Output: <Work>\toby-dev\package_build\zips\Toby-{light,full}-<ReleaseDate>.zip and manifest_windows.json
+# Output: <Work>\toby\build\package_build\zips\Toby-{light,full}-<ReleaseDate>.zip and manifest_windows.json
 param(
   [Parameter(Mandatory = $true)][string]$Source,
   [Parameter(Mandatory = $true)][string]$Nets,
@@ -94,8 +94,11 @@ foreach ($v in 'cpu', 'cuda') {
 }
 
 # 7. Build: public release tree, freeze (CPU, then CUDA), assemble, zip. Maia-3 weights are not shipped (TOBY_SHIP_MAIA unset).
-Remove-Item -Recurse -Force "$Work\toby-dev" -ErrorAction SilentlyContinue
-Copy-Item $Source "$Work\toby-dev" -Recurse
+# The build scripts read the repository's tree from build\public_release (BUILD.md: on Windows, a copy).
+Remove-Item -Recurse -Force "$Work\toby" -ErrorAction SilentlyContinue
+Copy-Item $Source "$Work\toby" -Recurse
+Remove-Item -Recurse -Force "$Work\toby\build\public_release" -ErrorAction SilentlyContinue
+Copy-Item $Source "$Work\toby\build\public_release" -Recurse
 $env:TOBY_MAIA_REPO_WIN = "$Work\maia3"
 $env:TOBY_LC0_DIR_WIN = "$Work\lc0"
 $env:TOBY_STOCKFISH_WIN = "$Work\stockfish\stockfish.exe"
@@ -103,9 +106,8 @@ $env:TOBY2_WEIGHTS_WIN = "$Work\t2\toby2_b.pt"   # the other five Toby 2 files a
 $env:TOBY_RELEASE_DATE = $ReleaseDate
 Remove-Item Env:TOBY_SHIP_MAIA, Env:TOBY_MAIA_WEIGHTS_WIN -ErrorAction SilentlyContinue
 $ErrorActionPreference = 'Continue'   # PyInstaller writes its log to stderr
-Set-Location "$Work\toby-dev"
+Set-Location "$Work\toby\build"
 $py = "$Work\venv_cpu\Scripts\python.exe"
-& $py make_public_release.py
 & $py build_package.py freeze *> "$Work\freeze_cpu.log"; if ($LASTEXITCODE) { throw "freeze cpu failed, see $Work\freeze_cpu.log" }
 & "$Work\venv_cuda\Scripts\python.exe" build_package.py freeze cuda *> "$Work\freeze_cuda.log"; if ($LASTEXITCODE) { throw "freeze cuda failed, see $Work\freeze_cuda.log" }
 & $py build_package.py assemble; if ($LASTEXITCODE) { throw 'assemble failed' }

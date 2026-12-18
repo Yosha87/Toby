@@ -1,6 +1,6 @@
-# Building Toby 2.0
+# Building Toby 2.1
 
-How the four Toby 2.0 release packages are built from this source. The packages: Toby-light and Toby-full for Windows, Toby-linux-light and
+How the four Toby 2.1 release packages are built from this source. The packages: Toby-light and Toby-full for Windows, Toby-linux-light and
 Toby-linux-full.
 
 ## Inputs
@@ -16,7 +16,7 @@ Toby-linux-full.
 
 **Networks and data**, shipped in `nets/`, checked by sha256 when building. Every file of the table is in `nets/` of this repository,
 except two:
-- `toby2_b.pt` (371 MB, over GitHub's file size limit): copy it into `nets/` from any 2.0 package of https://toby.tribychess.org
+- `toby2_b.pt` (371 MB, over GitHub's file size limit): copy it into `nets/` from any 2.0 or 2.1 package of https://toby.tribychess.org
   (`Toby/nets/toby2_b.pt`);
 - the BT3 network (full packages only): from https://storage.lczero.org/files/networks-contrib/.
 
@@ -81,7 +81,7 @@ The script downloads these, checks every sha256, reads the six Toby 2 files from
 ## Checking a build
 
 **What a build should give:**
-- `uci` prints `info string toby version 2.0`;
+- `uci` prints `info string toby version 2.1`;
 - `isready` answers `readyok`;
 - a `go movetime 5000` from any position ends with a legal `bestmove`.
 

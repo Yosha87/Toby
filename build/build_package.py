@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Builds the downloadable Toby packages from public_release/ (run make_public_release.py first).
+"""Builds the downloadable Toby packages from public_release/ (the repository tree; see BUILD.md).
   python build_package.py freeze     PyInstaller: package_build/dist/toby/toby.exe (Python + PyTorch CPU + the Maia-3 code inside), icon Images/toby.ico
   python build_package.py freeze cuda   the same with a CUDA build of PyTorch (run it from a Python with a CUDA build of PyTorch), into
                                      package_build/dist/toby_cuda/: Toby-full then uses it (Maia on the NVIDIA GPU); Toby-core / Toby-light keep the CPU one
@@ -17,6 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 PUB = ROOT / "public_release"
+ICON = next((p for p in (PUB / "Images" / "toby.ico", ROOT / "Images" / "toby.ico") if p.exists()), PUB / "Images" / "toby.ico")   # the public repository keeps it in Images/ at its root
 OUT = ROOT / "package_build"
 MAIA_REPO = Path(os.environ.get("TOBY_MAIA_REPO_WIN", str(ROOT / "maia3")))
 MAIA_WEIGHTS = Path(os.environ.get("TOBY_MAIA_WEIGHTS_WIN") or str(ROOT / "maia" / "maia3-79m.pt"))
@@ -43,7 +44,7 @@ def freeze(variant="cpu"):
         if not torch.cuda.is_available():
             print("note: no visible GPU here; the CUDA build is made anyway, test it on a PC with an NVIDIA GPU before publishing")
     sub = "dist_cuda" if variant == "cuda" else "dist"
-    cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--name", "toby", "--icon", str(ROOT / "Images" / "toby.ico"),
+    cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--name", "toby", "--icon", str(ICON),
            "--distpath", str(OUT / sub), "--workpath", str(OUT / ("work_cuda" if variant == "cuda" else "work")), "--specpath", str(OUT),
            "--paths", str(MAIA_REPO), "--paths", str(PUB), "--paths", str(PUB / "toby2net"),
            "--hidden-import", "toby2", "--hidden-import", "leela_torch", "--hidden-import", "model", "--hidden-import", "encode", "--hidden-import", "leela_feats", "--hidden-import", "levelgen", "--hidden-import", "levelhead",
