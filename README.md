@@ -37,7 +37,7 @@ On 2,201 over-the-board classical games kept out of training, Toby 2 finds the m
 
 ## Download
 
-**Toby 2, version 2.0** (November 2026): https://toby.tribychess.org
+**Toby 2, version 2.1** (December 2026; 2.0: November 2026): https://toby.tribychess.org
 
 | Package | For |
 |---|---|
@@ -55,7 +55,7 @@ There is no official macOS package yet. Toby 2 Standard runs from this repositor
 macOS it is unofficial). Accurate needs an NVIDIA graphics card and is not available on Macs.
 
 1. Clone this repository.
-2. Put the network `toby2_b.pt` (371 MB, too large for a GitHub repository) in `nets/`: download any 2.0 package from
+2. Put the network `toby2_b.pt` (371 MB, too large for a GitHub repository) in `nets/`: download any 2.0 or 2.1 package from
    https://toby.tribychess.org (the smallest is Toby-light, 0.63 GB) and copy its `Toby/nets/toby2_b.pt`. The other files
    (`toby2_level.pt`, `toby2_level_cal.json`, `toby2_lhead.pt`, the product files) are already in `nets/`. Checksums: [BUILD.md](BUILD.md).
 3. Create a Python 3.11 environment, then `pip install -r requirements.txt` (on Linux, the CPU build of PyTorch:
@@ -69,7 +69,7 @@ macOS it is unofficial). Accurate needs an NVIDIA graphics card and is not avail
    exec /path/to/venv/bin/python /path/to/Toby/toby_uci.py
    ```
 
-Check: `uci` prints `info string toby version 2.0`, and no line says a file is missing.
+Check: `uci` prints `info string toby version 2.1`, and no line says a file is missing.
 
 ## Speed
 
