@@ -43,3 +43,9 @@ This note is not legal advice.
 
 The macOS port in `macos/` (Apple Metal support, Accurate on Apple Metal, packaging and installer) was contributed by Robert Leisenz,
 under AGPL-3.0. See macos/docs/CHANGES.md.
+
+## JavaScript port
+
+The browser port in `js/` (Toby 2 Standard, written for the Lab of yoshacademie.fr) is part of Toby, under AGPL-3.0. It is not
+shipped with its dependencies, which keep their own licences: chessops (GPL-3.0), onnxruntime-web / onnxruntime-node (MIT) and the
+Stockfish WebAssembly build it is used with (GPL-3.0). See js/README.md.

@@ -1,0 +1,1 @@
+{ "name": "toby-js", "private": true, "type": "module", "dependencies": { "chessops": "0.15.2", "onnxruntime-node": "1.31.1" } }
