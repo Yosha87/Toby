@@ -53,6 +53,9 @@ Unzip, then add `Toby/toby.exe` (Linux: `Toby/toby`) as a UCI engine. With Siby:
 tests: [macos/](macos/README.md); ready-made packages: [his release](https://github.com/roleise/Toby/releases/tag/v2.0-macos.2) (the
 installer is not notarized by Apple). It was tested on Robert's Mac, not on ours.
 
+**In the browser**: a JavaScript port of Toby 2 Standard, used by the Lab of [yoshacademie.fr](https://yoshacademie.fr). Sources,
+network files and fidelity checks: [js/](js/README.md).
+
 ## Running from source (other systems)
 
 On a Mac, use the macOS port above. Elsewhere, Toby 2 Standard runs from this repository on any system with Python 3.11 (tested on

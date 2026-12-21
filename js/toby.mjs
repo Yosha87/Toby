@@ -1,0 +1,384 @@
+/* Toby 2 Standard in JavaScript: port of toby2.py / toby2net (Yosha87/Toby repository, AGPL v3; network B: modified Leela BT4, GPL v3).
+   See PORTING.md. This module depends only on chessops and on an `ort` object (onnxruntime-web in the browser, onnxruntime-node
+   for the tests) passed to creerToby. */
+import { Chess } from 'chessops/chess';
+import { parseFen, makeFen } from 'chessops/fen';
+import { parseUci, makeSquare, opposite } from 'chessops/util';
+import { pawnAttacks } from 'chessops/attacks';
+
+const ALL = (1n << 64n) - 1n;
+const NV = 4352, NF = 7;
+export const CADENCES = ['bullet', 'blitz', 'rapid', 'classical'];
+export const LIEUX = ['online', 'otb'];
+
+// ------------------------------------------------------------------------------------------- bitboards (BigInt, a1 = bit 0)
+const bb = s => (BigInt(s.hi >>> 0) << 32n) | BigInt(s.lo >>> 0);
+function revBytes(v) {   // vertical mirror (ranks reversed)
+  let r = 0n;
+  for (let i = 0n; i < 8n; i++) r |= ((v >> (8n * i)) & 0xffn) << (8n * (7n - i));
+  return r;
+}
+
+// ------------------------------------------------------------------------------------------- history in lc0 format (leela_torch.lc0_history)
+function vuDuTrait(pos, ep) {
+  const noir = pos.turn === 'black';
+  const f = noir ? revBytes : v => v;
+  const b = pos.board, nous = pos.turn, eux = opposite(nous);
+  const cr = pos.castles.castlingRights;
+  const wq = cr.has(0), wk = cr.has(7), bq = cr.has(56), bk = cr.has(63);
+  const p = {
+    ours: f(bb(b[nous])), theirs: f(bb(b[eux])), pawns: f(bb(b.pawn)), knights: f(bb(b.knight)), bishops: f(bb(b.bishop)),
+    rooks: f(bb(b.rook)), queens: f(bb(b.queen)), kings: f(bb(b.king)),
+    castle: noir ? [bq, bk, wq, wk] : [wq, wk, bq, bk], ep, r50: pos.halfmoves, black: noir,
+  };
+  p.key = [p.ours, p.theirs, p.pawns, p.knights, p.bishops, p.rooks, p.queens, p.kings, p.castle.join(), ep, noir].join('|');
+  return p;
+}
+
+/** fen: starting position; coups: UCI moves played from it. -> { hist, pos } (pos = chessops object of the current position). */
+export function historique(fen, coups) {
+  const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
+  let ep0 = null;
+  if (pos.epSquare !== undefined && coupsLegaux(pos).some(u => u.slice(2, 4) === makeSquare(pos.epSquare) && pos.board.getRole(parseUci(u).from) === 'pawn')) ep0 = pos.epSquare & 7;
+  const hist = [Object.assign(vuDuTrait(pos, ep0), { reps: 0 })];
+  for (const u of coups) {
+    const m = versChessops(pos, u);
+    const double = pos.board.getRole(m.from) === 'pawn' && Math.abs(m.to - m.from) === 16;
+    pos.play(m);
+    let ep = null;
+    if (double) {
+      const sq = (m.from + m.to) >> 1;
+      const att = pawnAttacks(opposite(pos.turn), sq).intersect(pos.board.pawn).intersect(pos.board[pos.turn]);
+      if (!att.isEmpty()) ep = m.to & 7;
+    }
+    const p = vuDuTrait(pos, ep);
+    let reps = 0;
+    if (p.r50 >= 4) {
+      for (let k = hist.length - 4; k >= 0; k -= 2) {
+        const q = hist[k];
+        if (q.key === p.key) { reps = 1 + q.reps; break; }
+        if (q.r50 < 2) break;
+      }
+    }
+    p.reps = reps;
+    hist.push(p);
+  }
+  return { hist, pos };
+}
+
+// Castling: Toby (python-chess) writes e1g1 / e1c1; chessops moves the king onto the rook.
+function versChessops(pos, u) {
+  const m = parseUci(u);
+  if (pos.board.getRole(m.from) === 'king' && Math.abs(m.to - m.from) === 2 && (m.from === 4 || m.from === 60)) {
+    return { from: m.from, to: m.to > m.from ? m.from + 3 : m.from - 4 };
+  }
+  return m;
+}
+export function coupsLegaux(pos) {
+  const out = [];
+  for (const [from, dests] of pos.allDests()) {
+    const role = pos.board.getRole(from);
+    for (const to of dests) {
+      let t = to;
+      if (role === 'king' && pos.board[pos.turn].has(to) && pos.board.rook.has(to)) t = to > from ? from + 2 : from - 2;   // castling
+      const base = makeSquare(from) + makeSquare(t);
+      if (role === 'pawn' && (to >> 3 === 7 || to >> 3 === 0)) for (const p of 'qrbn') out.push(base + p);
+      else out.push(base);
+    }
+  }
+  return out;
+}
+export function jouer(pos, u) { pos.play(versChessops(pos, u)); }
+
+// ------------------------------------------------------------------------------------------- 112 planes (lc0_planes + planes_tensor, format 1)
+export function plans(hist) {
+  const m = new Array(109).fill(0n);
+  const cur = hist[hist.length - 1];
+  for (let k = 0; k < 4; k++) if (cur.castle[k]) m[104 + k] = ALL;
+  if (cur.black) m[108] = ALL;
+  const n = hist.length - 1;
+  for (let i = 0, idx = n; i < 8 && idx >= 0; i++, idx--) {
+    const p = hist[idx];
+    const meme = p.black === cur.black;
+    const mir = meme ? v => v : revBytes;
+    const ours = mir(meme ? p.ours : p.theirs), theirs = mir(meme ? p.theirs : p.ours);
+    const pcs = [p.pawns, p.knights, p.bishops, p.rooks, p.queens, p.kings].map(mir);
+    for (let k = 0; k < 6; k++) { m[i * 13 + k] = ours & pcs[k]; m[i * 13 + 6 + k] = theirs & pcs[k]; }
+    if (p.reps >= 1) m[i * 13 + 12] = ALL;
+  }
+  const out = new Float32Array(112 * 64);
+  for (let pl = 0; pl < 109; pl++) {
+    const v = m[pl];
+    if (!v) continue;
+    for (let s = 0; s < 64; s++) if ((v >> BigInt(s)) & 1n) out[pl * 64 + s] = 1;
+  }
+  out.fill(cur.r50, 109 * 64, 110 * 64);
+  out.fill(1, 111 * 64, 112 * 64);
+  return out;
+}
+
+// ------------------------------------------------------------------------------------------- vocabulary (side to move) and policy grid (t = 0)
+const COL = 'abcdefgh';
+function vidx(u, blanc) {
+  if (!blanc) u = u[0] + (9 - +u[1]) + u[2] + (9 - +u[3]) + u.slice(4);
+  const f = COL.indexOf(u[0]) + 8 * (+u[1] - 1), t = COL.indexOf(u[2]) + 8 * (+u[3] - 1);
+  if (u.length === 5) {
+    if (u[1] !== '7' || u[3] !== '8') return -1;
+    return 4096 + (COL.indexOf(u[0]) * 8 + COL.indexOf(u[2])) * 4 + 'qrbn'.indexOf(u[4]);
+  }
+  return f * 64 + t;
+}
+function grille(mi, roiE1) {
+  if (mi < 4096) {
+    if (roiE1 && mi === 4 * 64 + 6) return 4 * 64 + 7;
+    if (roiE1 && mi === 4 * 64 + 2) return 4 * 64 + 0;
+    return mi;
+  }
+  const j = mi - 4096, ff = j >> 5, tf = (j >> 2) & 7, p = j & 3;
+  return p === 3 ? (48 + ff) * 64 + (56 + tf) : 4096 + ff * 24 + tf * 3 + p;
+}
+const cases = mi => mi < 4096 ? [mi >> 6, mi & 63] : [48 + ((mi - 4096) >> 5), 56 + (((mi - 4096) & 31) >> 2)];
+
+// ------------------------------------------------------------------------------------------- context: Elo and time control (model.rating_rbf, encode.side_inputs)
+const rbf = E => Array.from({ length: 12 }, (_, k) => Math.exp(-(((E - (600 + k * 2300 / 11)) / 250) ** 2)));
+/* clock (optional, games against Toby): { base, inc, clk, clko } in seconds, clk = clock of the side to move; any value may be
+   missing (null / undefined = unknown), as in encode.side_inputs: [clocks known, f(base), g(inc), f(clk), f(clko),
+   clk / base (at most 2)], × 10. The clocks count only if both are known. */
+const fH = s => Math.log1p(Math.max(0, s) / 60) / Math.log(121);
+const connu = v => v !== null && v !== undefined && !Number.isNaN(v);
+export function contexte(E, Eo, cadence = 'classical', lieu = 'otb', horloge = null) {
+  const side = new Array(12).fill(0);
+  if (horloge) {
+    const { base, inc, clk, clko } = horloge;
+    const pendules = connu(clk) && connu(clko);
+    if (pendules) { side[0] = 10; side[3] = 10 * fH(clk); side[4] = 10 * fH(clko); }
+    if (connu(base)) side[1] = 10 * fH(base);
+    if (connu(inc)) side[2] = 10 * Math.log1p(inc) / Math.log(61);
+    if (pendules && connu(base)) side[5] = 10 * Math.min(2, clk / Math.max(1, base));
+  }
+  side[6 + CADENCES.indexOf(cadence)] = 10;
+  side[10 + LIEUX.indexOf(lieu)] = 10;
+  const rr = [...rbf(E), ...rbf(Eo)];
+  return { rr, extra: Float32Array.from([...rr, ...side]) };
+}
+
+// ------------------------------------------------------------------------------------------- Stockfish values -> head inputs (model.value_features, option C)
+export function scoreAttendu(E, cp) {   // Expected Score ES(R, E), as a fraction (0-1)
+  const c = Math.abs(cp) < 9000 ? Math.max(-2000, Math.min(2000, cp)) : cp;
+  return 0.5 + 0.5 * (2 / (1 + Math.exp((E * -0.00000274 + 0.00048) * c)) - 1);
+}
+function entreesValeurs(legal, valeurs, E) {
+  const L = legal.length, feats = new Float32Array(L * NF), summ = new Float32Array(6);
+  summ[5] = 1;
+  if (!valeurs) return { feats, summ };
+  const es = legal.map(u => scoreAttendu(E, valeurs[u]));
+  const tri = [...es].sort((a, b) => b - a);
+  const meilleur = Math.max(0, tri[0]);
+  for (let i = 0; i < L; i++) { feats[i * NF] = es[i]; feats[i * NF + 1] = meilleur; feats[i * NF + 2] = 1; }
+  summ[0] = meilleur; summ[1] = tri.length > 1 && tri[1] >= 0 ? tri[0] - tri[1] : 0; summ[2] = 1;
+  return { feats, summ };
+}
+
+// ------------------------------------------------------------------------------------------- blunder penalty (toby2.blunder_penalty, "knots" form)
+function pentes(x, y) {
+  const n = x.length, h = [], m = [], d = new Array(n).fill(0);
+  for (let k = 0; k < n - 1; k++) { h.push(x[k + 1] - x[k]); m.push((y[k + 1] - y[k]) / h[k]); }
+  if (n === 2) return d.fill(m[0]);
+  for (let k = 1; k < n - 1; k++) if (m[k - 1] * m[k] > 0) {
+    const w1 = 2 * h[k] + h[k - 1], w2 = h[k] + 2 * h[k - 1];
+    d[k] = (w1 + w2) / (w1 / m[k - 1] + w2 / m[k]);
+  }
+  for (const [k, h0, h1, m0, m1] of [[0, h[0], h[1], m[0], m[1]], [n - 1, h[n - 2], h[n - 3], m[n - 2], m[n - 3]]]) {
+    let e = ((2 * h0 + h1) * m0 - h0 * m1) / (h0 + h1);
+    if (Math.sign(e) !== Math.sign(m0)) e = 0;
+    else if (Math.sign(m0) !== Math.sign(m1) && Math.abs(e) > Math.abs(3 * m0)) e = 3 * m0;
+    d[k] = e;
+  }
+  return d;
+}
+export function beta(spec, E) {
+  if (!spec) return 0;
+  const x = spec.knots_E, y = spec.knots_beta;
+  const e = Math.min(Math.max(E, x[0]), x[x.length - 1]);
+  let k = 0;
+  while (k < x.length - 2 && x[k + 1] <= e) k++;
+  const d = pentes(x, y), h = x[k + 1] - x[k], t = (e - x[k]) / h;
+  const h00 = 2 * t ** 3 - 3 * t ** 2 + 1, h10 = t ** 3 - 2 * t ** 2 + t, h01 = -2 * t ** 3 + 3 * t ** 2, h11 = t ** 3 - t ** 2;
+  return Math.max(0, h00 * y[k] + h10 * h * d[k] + h01 * y[k + 1] + h11 * h * d[k + 1]);
+}
+function penaliser(logp, legal, valeurs, E, spec) {
+  const b = beta(spec, E);
+  if (b <= 0 || !valeurs) return { logp, beta: 0 };
+  const es = legal.map(u => 100 * scoreAttendu(E, valeurs[u]));
+  const mx = Math.max(...es);
+  const lq = logp.map((l, i) => l - b * Math.max(0, mx - es[i] - (spec.l0 || 0)));
+  return { logp: logSoftmax(lq), beta: b };
+}
+
+const logSoftmax = a => { const m = Math.max(...a); const s = Math.log(a.reduce((t, x) => t + Math.exp(x - m), 0)); return a.map(x => x - m - s); };
+const softmax = a => logSoftmax(a).map(Math.exp);
+export const top = (legal, logp, k = 3) => legal.map((u, i) => [u, logp[i], i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).slice(0, k).map(x => x[0]);
+export const candidats = (top3, base) => [...new Set([...top3, ...Object.keys(base).sort((a, b) => base[b] - base[a]).slice(0, 2)])].filter(u => u in base);
+
+// ------------------------------------------------------------------------------------------- the network
+/** ort: onnxruntime module; corps / tetes: URLs or paths of the two ONNX files (body, heads); config: nets/toby2_standard.json. */
+export async function creerToby(ort, corps, tetes, config, options = {}) {
+  const sCorps = await ort.InferenceSession.create(corps, options);
+  const sTetes = await ort.InferenceSession.create(tetes, options);
+  const i64 = a => new ort.Tensor('int64', BigInt64Array.from(a.map(BigInt)), [a.length]);
+  // one run at a time (the position analysis and the game review share the network)
+  let file = Promise.resolve();
+  const verrou = f => { const p = file.then(f); file = p.catch(() => {}); return p; };
+
+  /** Encoding + body: starting FEN, moves played, Elo of the side to move and of the opponent. */
+  async function preparer(fen, coups, E, Eo, cadence = 'classical', lieu = 'otb', horloge = null) {
+    return (await preparerLot([[fen, coups, E, Eo, cadence, lieu, horloge]]))[0];
+  }
+  /** Several positions in a single body pass (network exported with a variable batch size; otherwise one at a time). */
+  async function preparerLot(liste) {
+    const encs = liste.map(a => encoder(...a));
+    const B = encs.length;
+    const t0 = Date.now();
+    let xs;
+    if (B === 1 || !lotPossible) {
+      xs = [];
+      for (const e of encs) xs.push((await verrou(() => sCorps.run({ planes: new ort.Tensor('float32', e.p, [1, 112, 8, 8]), extra: new ort.Tensor('float32', e.extra, [1, 36]) }))).x);
+    } else {
+      const P = new Float32Array(B * 112 * 64), X = new Float32Array(B * 36);
+      encs.forEach((e, i) => { P.set(e.p, i * 112 * 64); X.set(e.extra, i * 36); });
+      try {
+        const x = (await verrou(() => sCorps.run({ planes: new ort.Tensor('float32', P, [B, 112, 8, 8]), extra: new ort.Tensor('float32', X, [B, 36]) }))).x;
+        const n = 64 * 1024;
+        xs = encs.map((e, i) => new ort.Tensor('float32', x.data.slice(i * n, (i + 1) * n), [1, 64, 1024]));
+      } catch (err) { // older network, batch size 1 only
+        lotPossible = false;
+        return preparerLot(liste);
+      }
+    }
+    const ms = Date.now() - t0;
+    return encs.map((e, i) => ({ fen: e.pos, legal: e.legal, E: e.E, cadence: e.cadence, rr: e.rr, x: xs[i], idx: e.idx, sqf: e.sqf, sqt: e.sqt, plans: e.p, extra: e.extra, msCorps: ms / B }));
+  }
+  let lotPossible = true;
+  function encoder(fen, coups, E, Eo, cadence = 'classical', lieu = 'otb', horloge = null) {
+    const { hist, pos } = historique(fen, coups);
+    const p = plans(hist);
+    const { rr, extra } = contexte(E, Eo, cadence, lieu, horloge);
+    const legal = coupsLegaux(pos);
+    const blanc = pos.turn === 'white';
+    const roiE1 = p[5 * 64 + 4] > 0.5;
+    const mi = legal.map(u => vidx(u, blanc));
+    if (mi.some(x => x < 0)) throw new Error('move outside the vocabulary');
+    const sq = mi.map(cases);
+    return { pos, legal, E, cadence, rr, p, extra, idx: mi.map(m => grille(m, roiE1)), sqf: sq.map(s => s[0]), sqt: sq.map(s => s[1]) };
+  }
+
+  /** Heads: valeurs = { uci: cp for the side to move } or null (values masked). -> { logp, wdl: [loss, draw, win] } */
+  async function tetes_(prep, valeurs) {
+    const L = prep.legal.length;
+    const { feats, summ } = entreesValeurs(prep.legal, valeurs, prep.E);
+    const fr = new Float32Array(L * (NF + 24));
+    for (let i = 0; i < L; i++) { fr.set(feats.subarray(i * NF, i * NF + NF), i * (NF + 24)); fr.set(prep.rr, i * (NF + 24) + NF); }
+    // (copy of x: in proxy mode, onnxruntime transfers the arrays to the worker, and x is used several times)
+    const o = await verrou(() => sTetes.run({ x: new ort.Tensor('float32', prep.x.data.slice(), prep.x.dims), idx: i64(prep.idx), sqf: i64(prep.sqf), sqt: i64(prep.sqt),
+      fr: new ort.Tensor('float32', fr, [L, NF + 24]), summ: new ort.Tensor('float32', summ, [1, 6]) }));
+    return { logp: logSoftmax(Array.from(o.logits.data)), wdl: softmax(Array.from(o.wdl.data)) };
+  }
+
+  /** Final distribution: blunder penalty (classical), most likely move. */
+  async function distribution(prep, valeurs) {
+    const r = await tetes_(prep, valeurs);
+    const spec = prep.cadence === 'classical' ? config.blunder_penalty?.classical : null;
+    const pen = penaliser(r.logp, prep.legal, valeurs, prep.E, spec);
+    const i = pen.logp.indexOf(Math.max(...pen.logp));
+    return { legal: prep.legal, logp_tete: r.logp, logp: pen.logp, wdl: r.wdl, beta: pen.beta, coup: prep.legal[i] };
+  }
+
+  return { preparer, preparerLot, tetes: tetes_, distribution, config };
+}
+
+// ------------------------------------------------------------------------------------------- W/D/L per move (toby2.child_set, child_wdl ; toby_uci T2Children, y60_correct)
+/** The moves that get their own W/D/L: the most likely ones up to 99% of the probability mass, at least 3, then those in `extra`. */
+export function coupsEnfants(legal, logp, extra = [], masse = 0.99, kmin = 3) {
+  const ordre = legal.map((u, i) => [u, logp[i], i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]);
+  const res = [];
+  let tot = 0;
+  for (const [u, l] of ordre) {
+    if (tot >= masse && res.length >= kmin) break;
+    res.push(u); tot += Math.exp(l);
+  }
+  for (const u of extra) if (legal.includes(u) && !res.includes(u)) res.push(u);
+  return res;
+}
+const GROUPE = { classical: 'classical', rapid: 'rapid_blitz', blitz: 'rapid_blitz' };
+function y60(c, v, Ee, Eo, r) {   // c = (W, D, L) for the side to move at the root, v = value of the move (cp, from the mover's point of view), Ee = Elo of the child
+  const [W, D, L] = c;
+  let e = scoreAttendu(Ee, -v), s;
+  if (r.form === 'sf_blend') s = 1 - e;
+  else {
+    e = Math.min(Math.max(e, 1e-6), 1 - 1e-6);
+    const z = r.a * Math.log(e / (1 - e)) + r.b * (Ee - Eo) / 400 + r.c;
+    s = 1 - 1 / (1 + Math.exp(-z));
+  }
+  const d = Math.min(D, 2 * Math.min(s, 1 - s));
+  const S = [s - d / 2, d, 1 - s - d / 2];
+  const ecart = Math.abs(100 * (W + D / 2) - 100 * (S[0] + S[1] / 2));
+  const z = (ecart - r.g0) / r.tau;
+  const t = z > -700 ? 1 / (1 + Math.exp(-z)) : 0;
+  const lg = [W, D, L].map((a, i) => (1 - t) * Math.log(Math.max(a, 1e-9)) + t * Math.log(Math.max(S[i], 1e-9)));
+  const m = Math.max(...lg), x = lg.map(a => Math.exp(a - m)), tot = x.reduce((a, b) => a + b, 0);
+  return x.map(a => a / tot);
+}
+/** W/D/L (win, draw, loss for the side to move) after move u: network B on the child position, values masked, Elos swapped,
+    then the time control's wdl_correction using the move's Stockfish value. */
+export async function wdlEnfant(toby, fen, coups, u, E, Eo, cadence = 'classical', lieu = 'otb', valeur) {
+  const { pos } = historique(fen, [...coups, u]);
+  let c;
+  if (pos.isCheckmate()) c = [1, 0, 0];
+  else if (pos.isEnd() || pos.isInsufficientMaterial()) c = [0, 1, 0];
+  else {
+    const prep = await toby.preparer(fen, [...coups, u], Eo, E, cadence, lieu);
+    const [lc, dc, wc] = (await toby.tetes(prep, null)).wdl;
+    c = [lc, dc, wc];
+    const r = (toby.config.wdl_correction || {})[GROUPE[cadence]];
+    if (r && valeur !== undefined) c = y60(c, valeur, Eo, E, r);
+  }
+  return c;
+}
+/** Provisional W/D/L (win, draw, loss for the side to move) after a move, without the network: the expected score from the move's Stockfish value
+    (same formula as y60, Stockfish side), the draw capped by the position's draw. Replaced later by wdlEnfant. */
+export function wdlEstime(wdlRacine, valeur, E, Eo) {
+  if (valeur === undefined) return null;
+  const s = 1 - scoreAttendu(Eo, -valeur);
+  const d = Math.min(wdlRacine[1], 2 * Math.min(s, 1 - s));
+  return [s - d / 2, d, 1 - s - d / 2];
+}
+/** ES (0-1) of the position, side to move: mean of the moves' W/D/L weighted by their probability (Siby's choice). */
+export function moyenneEnfants(legal, logp, wdl) {
+  let t = 0, W = 0, D = 0;
+  legal.forEach((u, i) => { if (wdl[u]) { const p = Math.exp(logp[i]); t += p; W += p * wdl[u][0]; D += p * wdl[u][1]; } });
+  return t ? { W: W / t, D: D / t, L: 1 - (W + D) / t, couvert: t } : null;
+}
+
+// ------------------------------------------------------------------------------------------- a full analysis (Toby2Search.run, without speculative searches)
+/** toby: creerToby(...); sf: creerStockfish(...). -> final distribution, W/D/L, values, candidates, times (ms). */
+export async function analyser(toby, sf, fen, coups, E, Eo, cadence = 'classical', lieu = 'otb', options = {}) {
+  const t0 = Date.now();
+  const { pos } = historique(fen, coups);
+  const fenCour = makeFen(pos.toSetup());
+  const n = coupsLegaux(pos).length;
+  const pBase = sf.evaluer(fenCour, n);
+  const prep = await toby.preparer(fen, coups, E, Eo, cadence, lieu, options.horloge || null);
+  const masque = await toby.tetes(prep, null);
+  // (provisional display, like toby_uci t2_provisional: the network alone, values masked, while Stockfish computes)
+  if (options.provisoire) options.provisoire({ legal: prep.legal, logp: masque.logp, wdl: masque.wdl });
+  const base = await pBase;
+  const t1 = Date.now();
+  const top3 = top(prep.legal, masque.logp, 3);
+  const cands = candidats(top3, base.valeurs);
+  const v = { ...base.valeurs };
+  if (cands.length >= 2) for (const [u, cp] of Object.entries(await sf.etendre(fenCour, cands))) if (u in v) v[u] = cp;
+  const t2 = Date.now();
+  const d = await toby.distribution(prep, v);
+  return { ...d, valeurs: v, base: base.valeurs, profondeur: base.profondeur, candidats: cands, top3, fen: fenCour,
+           ms: { corps: prep.msCorps, passe1_et_corps: t1 - t0, passe2: t2 - t1, total: Date.now() - t0 } };
+}

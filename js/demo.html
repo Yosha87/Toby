@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Toby in the browser</title>
+<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;color:#222}
+input,select{font:inherit;padding:4px 6px} input.fen{width:100%} table{border-collapse:collapse;margin-top:12px}
+td,th{padding:3px 10px;border-bottom:1px solid #eee;text-align:left} #etat{color:#666;margin-top:10px}</style></head><body>
+<h1>Toby 2 in the browser</h1>
+<p><label>Starting position (FEN)<br><input class="fen" id="fen" value="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"></label></p>
+<p><label>Moves played (UCI)<br><input class="fen" id="coups" value="e2e4 e7e5 g1f3 b8c6 f1b5 a7a6"></label></p>
+<p>Elo of the side to move <input id="E" type="number" value="1800" style="width:6em"> opponent <input id="Eo" type="number" value="1800" style="width:6em">
+ <select id="cad"><option>classical</option><option>rapid</option><option>blitz</option></select> <button id="go">Analyze</button></p>
+<div id="etat">Loading the network…</div><table id="res"></table>
+<script src="ort/ort.min.js"></script><script src="toby_lab.js"></script>
+<script>
+(async () => {
+  const etat = document.getElementById('etat');
+  ort.env.wasm.wasmPaths = new URL('ort/', location.href).href; ort.env.wasm.numThreads = Math.min(4, navigator.hardwareConcurrency || 1);
+  const t0 = performance.now();
+  const config = await (await fetch('toby2_standard.json')).json();
+  const toby = await TobyLab.creerToby(ort, 'toby2_b.body.b8lot.onnx', 'toby2_b.heads.onnx', config);
+  const w = new Worker('stockfish-19-lite-single.js');
+  const sf = TobyLab.creerStockfish(c => w.postMessage(c), f => w.addEventListener('message', e => f(e.data)));
+  await sf.pret;
+  window.pret = Math.round(performance.now() - t0);
+  etat.textContent = `Ready in ${(window.pret / 1000).toFixed(1)} s.`;
+  window.analyser = async (fen, coups, E, Eo, cad) => TobyLab.analyser(toby, sf, fen, coups, E, Eo, cad);
+  document.getElementById('go').onclick = async () => {
+    etat.textContent = 'Analyzing…';
+    const v = id => document.getElementById(id).value;
+    const a = await window.analyser(v('fen'), v('coups').trim().split(/\s+/).filter(Boolean), +v('E'), +v('Eo'), v('cad'));
+    const lignes = a.legal.map((u, i) => [u, Math.exp(a.logp[i]), a.valeurs[u]]).sort((x, y) => y[1] - x[1]).slice(0, 8);
+    document.getElementById('res').innerHTML = '<tr><th>Move</th><th>Probability</th><th>Stockfish</th></tr>' +
+      lignes.map(([u, p, cp]) => `<tr><td>${u}</td><td>${(100 * p).toFixed(1)}%</td><td>${Math.abs(cp) >= 10000 ? (cp > 0 ? '#' : '-#') : (cp / 100).toFixed(2)}</td></tr>`).join('');
+    const [l, d, g] = a.wdl;
+    etat.textContent = `Toby's move: ${a.coup}. Win ${(100 * g).toFixed(0)}%, draw ${(100 * d).toFixed(0)}%, loss ${(100 * l).toFixed(0)}% (side to move). ${(a.ms.total / 1000).toFixed(1)} s.`;
+  };
+})();
+</script></body></html>
