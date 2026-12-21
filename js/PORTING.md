@@ -25,6 +25,7 @@ Source: Yosha87/Toby repository (`toby2.py`, `toby_uci.py`, `toby2net/`), networ
 - **Per-move W/D/L** (`toby2.child_set`, `child_wdl`, `toby_uci.y60_correct`): `coupsEnfants` picks the moves (most likely up to 99% of the mass, at least 3, plus extra moves); `wdlEnfant` runs network B on the child position (values masked, Elos swapped), then the time control's `wdl_correction` with the move's Stockfish value (the product file has only a classical group, so other time controls get no correction); `wdlEstime` is a provisional W/D/L from the Stockfish value alone, without the network; `moyenneEnfants` averages them weighted by probability. `analyser()` does not call these: the caller does.
 - **Clocks**: `horloge = { base, inc, clk, clko }` (seconds), passed to `contexte`, `preparer` or `analyser(…, { horloge })`, fills the 6 clock inputs as `encode.side_inputs` does. Any value may be unknown (`null` / `undefined`), with the same masks as `encode.side_inputs`: the clocks count only if `clk` and `clko` are both known, and the share of the base also needs the base.
 - **Bullet**: accepted as a time control input; as in Python, no blunder penalty and no W/D/L correction.
+- **Final answer and Deepening** (`toby_uci.evaluate_position`, `T2Children.finish`, `deepen`): `evaluer()` is the engine's final block without Deepening: `analyser()`, then Toby's own W/D/L (raw and corrected) for `coupsEnfants(…, [its most likely move, Stockfish's best])`, and the position's W/D/L = sum p W / covered. `approfondir()` is the option Deepening (on by default in analysis): for the 3 most likely evaluated moves, plus the one with the best view when it is not among them (`coupsApprofondis`), W/D/L = 0.45 × the move's view (the raw W/D/L corrected at the rule's `deepened_scale`) + 0.55 × the next position's own line, flipped (`nn/deepening_params.json`); then the position again. The next position's line comes from `evaluer()` with the Elos swapped, or from the caller (`ligneSuivante`, e.g. a cache).
 - **Provisional display**: `analyser(…, { provisoire })` receives the masked-values distribution while Stockfish runs (`toby_uci` `t2_provisional`).
 - **Game review**: `lignes` and `noter` in `stockfish_toby.mjs` use the Lab's game review rule (values from the deepest iteration in which every MultiPV rank is exact, as Siby does), not python-chess's rule.
 
@@ -80,7 +81,8 @@ The `ref_*.py` scripts produce, with Toby's Python code, the reference inputs an
 - `test_enfants.mjs` (`ref_enfants.py`): per-move W/D/L, raw and corrected (classical);
 - `test_niveau.mjs` (`ref_niveau.py`): the level curves and the estimate;
 - `test_elo.mjs` (`ref_elo.py`): rating conversion and venue;
-- `test_horloge.mjs` (`ref_horloge.py`): the clock encoding, partial clocks included.
+- `test_horloge.mjs` (`ref_horloge.py`): the clock encoding, partial clocks included;
+- `test_approfondir.mjs` (`ref_approfondir.py`): Deepening, from the numbers the published package itself writes (`TOBY2_DUMP`): the same raw children, values and next-position lines given to the port, which must find the same moves, views, deepened W/D/L and position.
 
 ## Results
 
@@ -91,6 +93,8 @@ The `ref_*.py` scripts produce, with Toby's Python code, the reference inputs an
 | `test_toby.mjs`: encoding, context, heads, penalty (123 positions: games, castling, en passant, promotions, repetitions, 50 moves, 40 positions from the Yoshacadémie puzzle collection (Arsenal)) | 123/123 identical (planes, legal moves, chosen move, top 3); max difference 2.3e-6 on probabilities, 1.7e-6 on W/D/L |
 | `test_sf.mjs`: JS Stockfish recipe vs python-chess (same Stockfish 16) | 40/40: same values and depths, passes 1 and 2 |
 | `test_complet.mjs`: `analyser()` vs the real `Toby2Search.run` + `blunder_penalty` | 40/40: same move, same candidates, same Stockfish values, same FEN; max difference 1.5e-6 (probabilities), 1.4e-6 (W/D/L) |
+
+21 December 2026, Deepening (`test_approfondir.mjs`, Toby 2.1 Linux light package, 4 positions: 3 classical, 1 rapid): same deepened moves 4/4; max difference 2.2e-8 (views, deepened W/D/L and position).
 
 21 December 2026:
 
