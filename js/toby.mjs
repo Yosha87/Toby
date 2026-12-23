@@ -310,6 +310,37 @@ export function coupsEnfants(legal, logp, extra = [], masse = 0.99, kmin = 3) {
   return res;
 }
 const GROUPE = { classical: 'classical', rapid: 'rapid_blitz', blitz: 'rapid_blitz' };
+const C7_GROUPES = ['classical OTB', 'rapid OTB', 'blitz OTB', 'rapid online', 'blitz online'], C7_NPHI = 7;
+/** toby_uci.c7_group: C7's group (cadence x venue), or null (bullet: not fitted, no correction). */
+function groupeC7(cadence, lieu) {
+  if (cadence === 'classical') return 0;
+  if (cadence !== 'rapid' && cadence !== 'blitz') return null;
+  return lieu === 'online' ? (cadence === 'rapid' ? 3 : 4) : (cadence === 'rapid' ? 1 : 2);
+}
+/** toby_uci.c7_correct: c = (W, D, L) for the side to move at the root (the child's raw masked W/D/L), v = the move's value (cp, mover's
+    view), Ee = Elo of the child's mover; the child's W/D/L mapped to the network's Stockfish-informed one (nn/reports/
+    toby2_child_wdl_calibration.md section 8); echelle < 1: log-linear blend raw -> corrected. */
+function c7(c, v, Ee, r, g, echelle = 1) {
+  const [W, D, L] = c;
+  const q = [Math.max(L, 1e-6), Math.max(D, 1e-6), Math.max(W, 1e-6)];   // the child mover's (W, D, L)
+  const u = q.map(a => Math.log(Math.min(a, 1)));
+  const es = Math.min(Math.max(scoreAttendu(Ee, -v), 0.001), 0.999);
+  const x = Math.log(es / (1 - es)), e = (Ee - 2000) / 400;
+  const phi = [1, u[0] - u[2], u[1], x, x * x, e, e * e];
+  const F = C7_NPHI, n = F * (1 + C7_GROUPES.length), P = r.params;
+  const z = [...u];
+  for (let k = 0; k < 2; k++) {
+    let s = 0;
+    for (let j = 0; j < F; j++) s += phi[j] * (P[k * n + j] + P[k * n + F * (1 + g) + j]);
+    z[k] += s;
+  }
+  const m = Math.max(...z), ex = z.map(a => Math.exp(a - m)), t = ex.reduce((a, b) => a + b, 0);
+  const corr = [ex[2] / t, ex[1] / t, ex[0] / t];   // back to the root mover's view
+  if (echelle >= 1) return corr;
+  const lg = [W, D, L].map((a, i) => (1 - echelle) * Math.log(Math.max(a, 1e-9)) + echelle * Math.log(Math.max(corr[i], 1e-9)));
+  const m2 = Math.max(...lg), x2 = lg.map(a => Math.exp(a - m2)), t2 = x2.reduce((a, b) => a + b, 0);
+  return x2.map(a => a / t2);
+}
 function y60(c, v, Ee, Eo, r) {   // c = (W, D, L) for the side to move at the root, v = value of the move (cp, from the mover's point of view), Ee = Elo of the child
   const [W, D, L] = c;
   let e = scoreAttendu(Ee, -v), s;
@@ -329,7 +360,7 @@ function y60(c, v, Ee, Eo, r) {   // c = (W, D, L) for the side to move at the r
   return x.map(a => a / tot);
 }
 /** W/D/L (win, draw, loss for the side to move) after move u: network B on the child position, values masked, Elos swapped,
-    then the time control's wdl_correction using the move's Stockfish value. */
+    then the product file's wdl_correction using the move's Stockfish value (C7: by time control and venue; bullet: none). */
 export async function wdlEnfant(toby, fen, coups, u, E, Eo, cadence = 'classical', lieu = 'otb', valeur) {
   const { pos } = historique(fen, [...coups, u]);
   let c;
@@ -339,8 +370,14 @@ export async function wdlEnfant(toby, fen, coups, u, E, Eo, cadence = 'classical
     const prep = await toby.preparer(fen, [...coups, u], Eo, E, cadence, lieu);
     const [lc, dc, wc] = (await toby.tetes(prep, null)).wdl;
     c = [lc, dc, wc];
-    const r = (toby.config.wdl_correction || {})[GROUPE[cadence]];
-    if (r && valeur !== undefined) c = y60(c, valeur, Eo, E, r);
+    const f = toby.config.wdl_correction || {};
+    if (f.all) {   // C7 (toby_uci.c7_correct): every time control but bullet, by cadence x venue
+      const g = groupeC7(cadence, lieu);
+      if (g !== null && valeur !== undefined && valeur !== null) c = c7(c, valeur, Eo, f.all, g);
+    } else {
+      const r = f[GROUPE[cadence]];
+      if (r && valeur !== undefined) c = y60(c, valeur, Eo, E, r);
+    }
   }
   return c;
 }

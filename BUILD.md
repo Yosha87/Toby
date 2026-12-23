@@ -1,6 +1,6 @@
-# Building Toby 2.1
+# Building Toby 2.2
 
-How the four Toby 2.1 release packages are built from this source. The packages: Toby-light and Toby-full for Windows, Toby-linux-light and
+How the four Toby 2.2 release packages are built from this source. The packages: Toby-light and Toby-full for Windows, Toby-linux-light and
 Toby-linux-full.
 
 ## Inputs
@@ -16,15 +16,15 @@ Toby-linux-full.
 
 **Networks and data**, shipped in `nets/`, checked by sha256 when building. Every file of the table is in `nets/` of this repository,
 except two:
-- `toby2_b.pt` (371 MB, over GitHub's file size limit): copy it into `nets/` from any 2.0 or 2.1 package of https://toby.tribychess.org
+- `toby2_b.pt` (371 MB, over GitHub's file size limit): copy it into `nets/` from any 2.0, 2.1 or 2.2 package of https://toby.tribychess.org
   (`Toby/nets/toby2_b.pt`);
 - the BT3 network (full packages only): from https://storage.lczero.org/files/networks-contrib/.
 
 | File in the package | sha256 |
 |---|---|
 | `toby2_b.pt` (network B) | `3219cfc6f01bcd218441f67466475f27b05174fd462c40c8a4053d9753a1b281` |
-| `toby2_standard.json` | `395670f85615c0f638c9284e1115a8579fac979d5d7b477a6257147a2f17a1a4` |
-| `toby2_accurate.json` (full packages) | `b1b896986eb14f3bfcea20e77be7da1de10df2b3897138a3a62768e4424210be` |
+| `toby2_standard.json` | `3435b540ed7f1e59a5fd145a666362bbaf29acf55149214a12e9402770059e84` |
+| `toby2_accurate.json` (full packages) | `ba2b07e3f1281864c1e85375b06bf52525f7b7461d27fb33e813d5d6ee0f3504` |
 | `toby2_lhead.pt` (full packages) | `d0c278bba6b87369f79e1cd8d89ba11227fdfd173734aeba52f001d2e78497da` |
 | `toby2_level.pt` | `6e83ce50c7d688847f5ad8be5c855c2638b6b678004b617ec70e8a639bb7f6ce` |
 | `toby2_level_cal.json` | `1a104601c5b093ec021d3eb63c057d1206c8f36fc7f1e040765ef56f2efd1e22` |
@@ -81,7 +81,7 @@ The script downloads these, checks every sha256, reads the six Toby 2 files from
 ## Checking a build
 
 **What a build should give:**
-- `uci` prints `info string toby version 2.1`;
+- `uci` prints `info string toby version 2.2`;
 - `isready` answers `readyok`;
 - a `go movetime 5000` from any position ends with a legal `bestmove`.
 

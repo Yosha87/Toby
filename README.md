@@ -37,7 +37,14 @@ On 2,201 over-the-board classical games kept out of training, Toby 2 finds the m
 
 ## Download
 
-**Toby 2, version 2.1** (December 2026; 2.0: November 2026): https://toby.tribychess.org
+**Toby 2, version 2.2** (December 2026; 2.1 and 2.0: December and November 2026): https://toby.tribychess.org
+
+**New in 2.2:** steadier evaluations. The position's win / draw / loss is the mean of its moves' win / draw / loss, weighted by how
+likely each move is. Each move's own evaluation comes from the network alone (Stockfish is not run move by move), and it drifted:
+the shown evaluation could overshoot, then come back when Deepening refined it. 2.2 corrects each move's evaluation towards what
+Stockfish would add, at no extra cost. On classical games 2250+ kept out of the fit, the drift fell from +1.6 to -0.4 points of
+expected score on average, and from -4.7 to -2.8 online; the predicted results got closer to the real ones. The move probabilities are
+unchanged.
 
 | Package | For |
 |---|---|
@@ -62,7 +69,7 @@ On a Mac, use the macOS port above. Elsewhere, Toby 2 Standard runs from this re
 Linux). Accurate needs an NVIDIA graphics card.
 
 1. Clone this repository.
-2. Put the network `toby2_b.pt` (371 MB, too large for a GitHub repository) in `nets/`: download any 2.0 or 2.1 package from
+2. Put the network `toby2_b.pt` (371 MB, too large for a GitHub repository) in `nets/`: download any 2.0, 2.1 or 2.2 package from
    https://toby.tribychess.org (the smallest is Toby-light, 0.63 GB) and copy its `Toby/nets/toby2_b.pt`. The other files
    (`toby2_level.pt`, `toby2_level_cal.json`, `toby2_lhead.pt`, the product files) are already in `nets/`. Checksums: [BUILD.md](BUILD.md).
 3. Create a Python 3.11 environment, then `pip install -r requirements.txt` (on Linux, the CPU build of PyTorch:
@@ -76,7 +83,7 @@ Linux). Accurate needs an NVIDIA graphics card.
    exec /path/to/venv/bin/python /path/to/Toby/toby_uci.py
    ```
 
-Check: `uci` prints `info string toby version 2.1`, and no line says a file is missing.
+Check: `uci` prints `info string toby version 2.2`, and no line says a file is missing.
 
 ## Speed
 

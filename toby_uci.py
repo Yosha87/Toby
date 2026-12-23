@@ -45,7 +45,7 @@ sys.path.insert(0, str(HERE))
 from toby_rating_convert import from_fide, to_fide  # noqa: E402
 
 NAME = "Toby - The Oracle By Yosha"
-VERSION = "2.1"   # 2.1 (Yosha, 2026-12-18) = 2.0 + Time Control Bullet, Rating Source Lichess Bullet, option Temperature. 2.0: "Toby 2", version 2.0 (Yosha, 2026-11-22) = internal 2.2.2: 2.2.1 (Toby 2.2 without Toby 1.0 / Maia) + the E_A display lines (the version Siby reads in toby_manifest.json and in Toby/VERSION)
+VERSION = "2.2"   # 2.2 (Yosha, 2026-12-23) = 2.1 + the C7 per-move W/D/L correction (each evaluated move's W/D/L mapped to the network's Stockfish-informed one, every time control but Bullet; replaces the classical Y60 rule). 2.1 (Yosha, 2026-12-18) = 2.0 + Time Control Bullet, Rating Source Lichess Bullet, option Temperature. 2.0: "Toby 2", version 2.0 (Yosha, 2026-11-22) = internal 2.2.2: 2.2.1 (Toby 2.2 without Toby 1.0 / Maia) + the E_A display lines (the version Siby reads in toby_manifest.json and in Toby/VERSION)
 
 if sys.platform == "darwin":
     VERSION += "-macos.2"
@@ -3308,6 +3308,13 @@ T2_PROVISIONAL = not TOBY1_SHIPPED and os.environ.get("TOBY2_PROVISIONAL", "1") 
 # Stockfish W/D/L built from that move's root value (form "sf_blend_gap", the rule: with the two ratings; "sf_blend", the earlier Y60:
 # without); a cadence group that is not in the field = no correction (rapid / blitz). Absent field: the engine is 2.2.1 without it.
 Y60_FORMS = ("sf_blend_gap", "sf_blend")
+# C7 (toby-dev nn/reports/toby2_child_wdl_calibration.md section 8): "wdl_correction": {"all": {"form": "c7", ...}} replaces
+# the Y60 rule. Each evaluated child's masked W/D/L is mapped to the network's Stockfish-informed one: u = log q (the child mover's view),
+# phi = [1, u_W - u_L, u_D, x, x^2, e, e^2], x = logit(ES(child mover's Elo, -v_m)) clipped to [0.001, 0.999], e = (E_child - 2000) / 400;
+# z_W = u_W + a_W.phi, z_D = u_D + a_D.phi, z_L = u_L, softmax; a = the shared block + the block of the group (cadence x venue). Bullet
+# (not fitted): no correction. The position stays the p-weighted mean of the (corrected) children.
+C7_GROUPS = ("classical OTB", "rapid OTB", "blitz OTB", "rapid online", "blitz online")
+C7_NPHI = 7
 Y60_RAW = {}   # this search's children: {uci: (raw (W, D, L), root value or None, E_child, E_opp)} for deepen (the deepened moves' half-scale view)
 
 
@@ -3315,6 +3322,15 @@ def y60_check(cfg):
     """Raises on a malformed wdl_correction field (wdl_y.check_rule: any other form or key set is refused, never a silent guess)."""
     f = (cfg or {}).get("wdl_correction")
     if f is None:
+        return
+    if isinstance(f, dict) and "all" in f:   # C7: the only group, one form
+        rule = f["all"]
+        if set(f) != {"all"} or not isinstance(rule, dict) or rule.get("form") != "c7":
+            raise ValueError("wdl_correction.all: only {'all': {'form': 'c7', ...}} is allowed")
+        if set(rule) != {"form", "deepened_scale", "groups", "phi", "params"}:
+            raise ValueError(f"wdl_correction.all: keys {sorted(rule)}")
+        if list(rule["groups"]) != list(C7_GROUPS) or len(rule["params"]) != 2 * C7_NPHI * (1 + len(C7_GROUPS)):
+            raise ValueError("wdl_correction.all: groups or number of parameters differ from C7's")
         return
     if not isinstance(f, dict) or not set(f) <= {"classical", "rapid_blitz"}:
         raise ValueError(f"wdl_correction: unknown groups {sorted(f) if isinstance(f, dict) else f}")
@@ -3331,7 +3347,50 @@ def y60_spec():
     f = (T2.get("cfg") or {}).get("wdl_correction")
     if not f or _T2MOD is None:
         return None
+    if "all" in f:   # C7: every cadence but Bullet (not fitted)
+        return f["all"] if c7_group() is not None else None
     return f.get(_T2MOD.PENALTY_GROUP.get(_T2MOD.TIME_CONTROL_CADENCE[opts["tc"]], ""))
+
+
+def c7_group():
+    """C7's group index of the current time control and venue, or None (Bullet)."""
+    cad = _T2MOD.TIME_CONTROL_CADENCE[opts["tc"]]
+    if cad == "classical":
+        return 0
+    if cad not in ("rapid", "blitz"):
+        return None
+    return (1 if cad == "rapid" else 2) if venue() == "otb" else (3 if cad == "rapid" else 4)
+
+
+def c7_correct(c, v_m, E_child, rule, scale=1.0):
+    """C7: c = (W, D, L) of the root mover (the child's raw masked W/D/L, flipped), v_m = the move's root Stockfish value (cp, mover's
+    view), E_child = the child mover's Elo (the root's Eo). scale < 1 (a deepened move's view): log-linear blend raw -> corrected."""
+    g = c7_group()
+    W, D, L = (float(x) for x in c)
+    q = (max(L, 1e-6), max(D, 1e-6), max(W, 1e-6))   # the child mover's (W, D, L)
+    u = [math.log(min(x, 1.0)) for x in q]
+    e_ = min(max(_T2MOD.expected_score(E_child, -v_m) / 100.0, 0.001), 0.999)
+    x = math.log(e_ / (1.0 - e_))
+    e = (E_child - 2000.0) / 400.0
+    phi = (1.0, u[0] - u[2], u[1], x, x * x, e, e * e)
+    P, F = rule["params"], C7_NPHI
+    n = F * (1 + len(C7_GROUPS))
+    z = list(u)
+    for k in (0, 1):
+        a = P[k * n:(k + 1) * n]
+        z[k] += sum(phi[j] * (float(a[j]) + float(a[F * (1 + g) + j])) for j in range(F))
+    m = max(z)
+    ex = [math.exp(t - m) for t in z]
+    t = sum(ex)
+    cw, cd, cl = (y / t for y in ex)   # the child mover's corrected (W, D, L)
+    corr = (cl, cd, cw)   # back to the root mover's view
+    if scale >= 1.0:
+        return list(corr)
+    lg = [(1.0 - scale) * math.log(max(a_, 1e-9)) + scale * math.log(max(b_, 1e-9)) for a_, b_ in zip((W, D, L), corr)]
+    m = max(lg)
+    ex = [math.exp(t_ - m) for t_ in lg]
+    t = sum(ex)
+    return [y / t for y in ex]
 
 
 def y60_share(v_m, E_child, E_opp, rule):
@@ -3347,6 +3406,8 @@ def y60_share(v_m, E_child, E_opp, rule):
 def y60_correct(c, v_m, E_child, E_opp, rule, scale=1.0):
     """wdl_y.correct: c = (W, D, L) of the root mover, v_m = the move's root Stockfish value (cp, mover's view), E_child = the child mover's
     Elo (the root's Eo), E_opp = the root mover's Elo (E); scale = 1, or rule["deepened_scale"] for a deepened move's view."""
+    if rule.get("form") == "c7":
+        return c7_correct(c, v_m, E_child, rule, scale)
     W, D, L = (float(x) for x in c)
     s = y60_share(v_m, E_child, E_opp, rule)
     d = min(D, 2.0 * min(s, 1.0 - s))
