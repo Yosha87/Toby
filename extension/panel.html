@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Toby</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<div class="toby">
+  <!-- laid out like Lichess's own engine header (.ceval): switch, big number, two small grey lines, gear -->
+  <div class="head">
+    <div class="prog"><span></span></div>
+    <span class="tg" title="Toby on or off"><input type="checkbox" id="on"><label for="on"><span class="sr">Toby</span></label></span>
+    <span class="es" title="Expected score for White"></span>
+    <div class="engine">
+      <a class="name" href="https://toby.tribychess.org" target="_blank" rel="noopener" title="toby.tribychess.org">Toby 2</a><span class="tech" title="A light version of Toby 2 Standard, made for the browser">LIGHT</span>
+      <button type="button" class="elos info" title="Elo"></button>
+    </div>
+    <!-- the gear and the switch's icons are Lichess's own (lichess.sfd: Gear, Checkmark, X; AGPLv3+ / OFL / MIT / CC BY 3.0, see lila COPYING.md) -->
+    <button type="button" class="gear" aria-label="Settings" aria-expanded="false" title="Settings">
+      <svg viewBox="0 0 512 512" width="16" height="16" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="M256 143 C222 143 222 143 198.5 166.5 C175 190 175 190 175 224 C175 258 175 258 198.5 281.5 C222 305 222 305 256 305 C290 305 290 305 313.5 281.5 C337 258 337 258 337 224 C337 190 337 190 313.5 166.5 C290 143 290 143 256 143 Z M418 271 L404 306 L430 357 L433 364 L397 400 L338 372 L303 386 L285 441 L283 448 L232 448 L210 386 L174 372 L123 398 L116 401 L80 365 L108 306 L94 271 L39 253 L32 251 L32 200 L94 178 L108 142 L82 91 L79 84 L115 48 L174 76 L209 62 L227 7 L229 0 L280 0 L302 62 L338 76 L389 50 L396 47 L432 83 L404 142 L418 177 L473 195 L480 197 L480 248 L418 271 Z"/></svg>
+    </button>
+  </div>
+  <div class="settings" hidden>
+    <div class="set">
+      <span class="lab">Elo</span>
+      <span class="seg" data-set="mode"><button type="button" data-v="fixed" title="Both players at the Elo on the right">Fixed</button><button type="button" data-v="game" title="The players' Elo: PGN tags, or Lichess ratings converted to FIDE (the Elo on the right when unknown)">This game</button></span>
+      <input type="number" class="num" data-set="elo" min="600" max="3000" step="25" inputmode="numeric" aria-label="Fixed Elo">
+    </div>
+    <div class="set">
+      <span class="lab">Time control<small class="tcnote"></small></span>
+      <span class="seg" data-set="tc"><button type="button" data-v="classical">Classical</button><button type="button" data-v="rapid">Rapid</button><button type="button" data-v="blitz">Blitz</button><button type="button" data-v="bullet">Bullet</button></span>
+    </div>
+    <div class="set">
+      <span class="lab">Moves shown</span>
+      <span class="seg" data-set="lines"><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button><button type="button" data-v="5">5</button></span>
+    </div>
+    <div class="set">
+      <span class="lab">Bar beside the board</span>
+      <span class="tg small"><input type="checkbox" id="bar" data-set="bar"><label for="bar"><span class="sr">Bar beside the board</span></label></span>
+    </div>
+    <div class="set">
+      <span class="lab">Analyse the next moves in advance</span>
+      <span class="tg small"><input type="checkbox" id="ahead" data-set="ahead"><label for="ahead"><span class="sr">Analyse the next moves in advance</span></label></span>
+    </div>
+    <div class="set">
+      <span class="lab" title="As Toby 2's Deepening option: the 3 most likely moves and the best one are also judged by Toby's own analysis of the next position">Deepening, as Toby 2</span>
+      <span class="tg small"><input type="checkbox" id="deep" data-set="deep"><label for="deep"><span class="sr">Deepening</span></label></span>
+    </div>
+    <div class="foot"><kbd>Ctrl</kbd>+<kbd>Space</kbd> plays Toby's move. · <a class="bench" href="bench.html" target="_blank" rel="noopener">Speed test</a></div>
+    <div class="foot light-note">This extension runs a light version of Toby 2 Standard, made for the browser. For the full Toby (Standard and Accurate, on your computer): <a href="https://toby.tribychess.org" target="_blank" rel="noopener">toby.tribychess.org</a></div>
+  </div>
+  <div class="body">
+    <div class="msg" hidden></div>
+    <div class="scroll" hidden>
+      <table>
+        <thead><tr><th class="c">Move</th><th class="p" title="How often Toby plays the move (%)">Prob.</th><th class="w" title="White wins / draw / Black wins (%), after the move">1-0 / = / 0-1</th><th class="e" title="Expected score for White after the move: win + half the draws">Exp.</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<script type="module" src="panel.js"></script>
+</body>
+</html>
