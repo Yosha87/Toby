@@ -1,7 +1,7 @@
 // Effect of the Stockfish build and of the body on analyser(): node comparer_sf.mjs ref_complet.json ONNX_DIR toby2_standard.json "SF_A" bodyA.onnx "SF_B" bodyB.onnx
-// SF_x: command that runs a UCI Stockfish (e.g. "node stockfish-19-single.js"). Compares B with A on the positions of ref_complet.json.
+// SF_x: command that runs a UCI Stockfish (e.g. "node stockfish-19-single.js"; "lite" in the command: RECETTE_LITE). Compares B with A on the positions of ref_complet.json.
 import fs from 'fs'; import { spawn } from 'child_process'; import * as ort from 'onnxruntime-node';
-import { creerToby, analyser } from './toby.mjs'; import { creerStockfish } from './stockfish_toby.mjs';
+import { creerToby, analyser, RECETTE, RECETTE_LITE } from './toby.mjs'; import { creerStockfish } from './stockfish_toby.mjs';
 const [refF, dir, cfgF, sfA, corpsA, sfB, corpsB] = process.argv.slice(2);
 const cfg = JSON.parse(fs.readFileSync(cfgF, 'utf8')); const ref = JSON.parse(fs.readFileSync(refF, 'utf8'));
 function moteur(cmd) {
@@ -11,7 +11,7 @@ function moteur(cmd) {
 }
 async function tout(cmd, corps) {
   const m = moteur(cmd); const toby = await creerToby(ort, corps, `${dir}/toby2_b.heads.onnx`, cfg); const out = [];
-  for (const r of ref) out.push(await analyser(toby, m.sf, r.fen, r.coups, r.E, r.Eo));
+  for (const r of ref) out.push(await analyser(toby, m.sf, r.fen, r.coups, r.E, r.Eo, 'classical', 'otb', { recette: /lite/.test(cmd) ? RECETTE_LITE : RECETTE }));
   m.p.kill(); return out;
 }
 const A = await tout(sfA, corpsA), B = await tout(sfB, corpsB);

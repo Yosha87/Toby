@@ -21,7 +21,7 @@ td,th{padding:3px 10px;border-bottom:1px solid #eee;text-align:left} #etat{color
   await sf.pret;
   window.pret = Math.round(performance.now() - t0);
   etat.textContent = `Ready in ${(window.pret / 1000).toFixed(1)} s.`;
-  window.analyser = async (fen, coups, E, Eo, cad) => TobyLab.analyser(toby, sf, fen, coups, E, Eo, cad);
+  window.analyser = async (fen, coups, E, Eo, cad) => TobyLab.analyser(toby, sf, fen, coups, E, Eo, cad, 'otb', { recette: TobyLab.RECETTE_LITE });   // (Stockfish 19 lite)
   document.getElementById('go').onclick = async () => {
     etat.textContent = 'Analyzing…';
     const v = id => document.getElementById(id).value;
