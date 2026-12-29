@@ -40,10 +40,12 @@ export function creerStockfish(envoyer, abonner, { threads = 1, hash = 64 } = {}
     return attendre([`position fen ${fen}`, `go nodes ${nodes}` + (searchmoves ? ' searchmoves ' + searchmoves.join(' ') : '')], 'bestmove');
   }
 
-  /** Pass 1: { uci: cp for the side to move } for every legal move, from the deepest complete iteration within the budget. */
+  /** Pass 1: { uci: cp for the side to move } for every legal move, from the deepest iteration completed within the budget.
+   *  An iteration is dated by the line that completed it: when the search stops in the middle of depth d + 1, Stockfish prints
+   *  depth d again with the final node count (just above the budget), which must not discard it. */
   async function evaluer(fen, n, nodes = 150000) {
     const lignes = await chercher(fen, nodes, n);
-    const per = {}, nod = {}, dernier = {};
+    const per = {}, fini = {}, dernier = {};
     for (const l of lignes) {
       if (!l.startsWith('info ')) continue;
       const i = lireInfo(l);
@@ -52,12 +54,12 @@ export function creerStockfish(envoyer, abonner, { threads = 1, hash = 64 } = {}
       dernier[u] = i.score;
       const d = i.depth || 0;
       if (d >= 8 && !i.lowerbound && !i.upperbound) {
-        (per[d] ||= {})[u] = i.score;
-        nod[d] = Math.max(nod[d] || 0, i.nodes || 0);
+        if ((per[d] ||= {})[u] === undefined) fini[d] = i.nodes || 0;
+        per[d][u] = i.score;
       }
     }
     const pleines = Object.keys(per).map(Number).filter(d => Object.keys(per[d]).length === n);
-    const faites = pleines.filter(d => nod[d] <= nodes);
+    const faites = pleines.filter(d => fini[d] <= nodes);
     if (pleines.length) {
       const d = faites.length ? Math.max(...faites) : Math.min(...pleines);
       return { valeurs: per[d], profondeur: d };

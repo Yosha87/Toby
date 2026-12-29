@@ -1332,7 +1332,7 @@ def sf_nodes_auto(E):
 
 def sf_cache_key(b, nodes, threads, sf_name):
     """The position, the last 8 moves (repetitions), the node budget, the threads and the Stockfish version: what evaluate() answers for."""
-    return "|".join([b.fen(), " ".join(m.uci() for m in b.move_stack[-8:]), str(nodes), str(threads), sf_name, "v3"])   # v3: extension keys keep the moves' order (2026-11-12)
+    return "|".join([b.fen(), " ".join(m.uci() for m in b.move_stack[-8:]), str(nodes), str(threads), sf_name, "v4"])   # v3: extension keys keep the moves' order (2026-11-12); v4: the last completed depth is read (2026-12-29)
 
 
 class SFCache:
@@ -1454,7 +1454,9 @@ class StockfishCalc:
         (the training data are read the same way: nn/dataset.at_budget); None if stopped before the end. The details of the last call
         (depth, nodes, mate distances, principal variations) are in self.last. Answers are cached (SF_CACHE: the position, the last 8 moves,
         the node budget, the threads; also on disk with TOBY_SF_CACHE_FILE). on_depth(d, {uci: cp}): called during the search each time an
-        iteration of depth >= 8 has a value for every legal move (pass-1 streaming, Toby 2's speculative complements); the result is unchanged."""
+        iteration of depth >= 8 has a value for every legal move (pass-1 streaming, Toby 2's speculative complements); the result is unchanged.
+        An iteration is dated by the line that completed it: when the search stops in the middle of depth d + 1, Stockfish prints depth d again
+        with the final node count (just above the budget), which used to discard it (2026-12-29: Menchik-Graf 1937, 21.Rd7!!)."""
         import chess.engine
         self.configure()
         key = sf_cache_key(b, nodes, self.threads, self.eng.id.get("name", ""))
@@ -1478,8 +1480,9 @@ class StockfishCalc:
                     last[u] = cp
                     d = info.get("depth", 0)
                     if d >= 8 and not info.get("lowerbound") and not info.get("upperbound"):   # checkpoints from depth 8 on, as nn/arbiter.py
-                        per.setdefault(d, {})[u] = cp
-                        nod[d] = max(nod.get(d, 0), info.get("nodes", 0))
+                        if u not in per.setdefault(d, {}):   # a line printed again does not date the iteration
+                            nod[d] = info.get("nodes", 0)
+                        per[d][u] = cp
                         mates.setdefault(d, {})[u] = sc.mate() if sc.is_mate() else None
                         pvs.setdefault(d, {})[u] = " ".join(m.uci() for m in info["pv"][:12])
                         if on_depth is not None and len(per[d]) == n:

@@ -22,8 +22,9 @@ def evaluate(b, nodes):
                 last[u] = cp
                 d = info.get("depth", 0)
                 if d >= 8 and not info.get("lowerbound") and not info.get("upperbound"):
-                    per.setdefault(d, {})[u] = cp
-                    nod[d] = max(nod.get(d, 0), info.get("nodes", 0))
+                    if u not in per.setdefault(d, {}):   # a line printed again does not date the iteration
+                        nod[d] = info.get("nodes", 0)
+                    per[d][u] = cp
     full = [d for d, v in per.items() if len(v) == n]
     done = [d for d in full if nod[d] <= nodes]
     if full:
