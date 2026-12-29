@@ -1395,7 +1395,7 @@ class SFCache:
         vals, meta = v
         top = sorted(vals, key=lambda u: -vals[u])[:8]
         meta = {"depth": meta.get("depth"), "nodes": meta.get("nodes"), "mate": {u: m for u, m in (meta.get("mate") or {}).items() if m is not None},
-                "pv": {u: " ".join(meta.get("pv", {}).get(u, u).split()[:8]) for u in top}}
+                "pv": {u: " ".join(meta.get("pv", {}).get(u, u).split()[:8]) for u in top}, **({"free": meta["free"]} if "free" in meta else {})}
         txt = self.json.dumps({"k": k, "v": vals, "m": meta}, separators=(",", ":")).replace('{"k":"', '{"k": "', 1).replace('","v":', '", "v":', 1)
         with self.lock:
             self.d[k] = txt
@@ -1449,7 +1449,7 @@ class StockfishCalc:
             self.eng.configure({"Threads": t, "Hash": 64 * t})
             self.threads = t
 
-    def evaluate(self, b, nodes, on_depth=None):
+    def evaluate(self, b, nodes, on_depth=None, fresh=False):
         """{uci: centipawns for the side to move (mates +-10000)} of every legal move, from the deepest iteration COMPLETED within the node budget
         (the training data are read the same way: nn/dataset.at_budget); None if stopped before the end. The details of the last call
         (depth, nodes, mate distances, principal variations) are in self.last. Answers are cached (SF_CACHE: the position, the last 8 moves,
@@ -1460,7 +1460,7 @@ class StockfishCalc:
         import chess.engine
         self.configure()
         key = sf_cache_key(b, nodes, self.threads, self.eng.id.get("name", ""))
-        hit = SF_CACHE.get(key)
+        hit = None if fresh else SF_CACHE.get(key)   # fresh: really searched, for the hash it leaves (values_v3)
         if hit is not None:
             self.last = hit[1]
             return dict(hit[0])
@@ -1468,7 +1468,8 @@ class StockfishCalc:
         self.eng.configure({"Clear Hash": None})   # the answer depends on the position only, not on what this engine searched before (same values one by one, in a batch, in any order)
         per, nod, last, mates, pvs = {}, {}, {}, {}, {}
         fb = chess.Board(b.fen())   # the position alone (FEN), as the training data (nn/arbiter.py): no move history
-        with self.eng.analysis(fb, chess.engine.Limit(nodes=nodes), multipv=n) as an:
+        self._game = object()   # a new game (ucinewgame) for python-chess; values_v3's next searches keep it, and so the hash
+        with self.eng.analysis(fb, chess.engine.Limit(nodes=nodes), multipv=n, game=self._game) as an:
             for info in an:
                 if stop_flag.is_set():
                     an.stop()
@@ -1503,23 +1504,25 @@ class StockfishCalc:
         SF_CACHE.put(key, (dict(res), self.last))
         return dict(res)
 
-    def extend(self, b, moves, nodes, cancel=None):
+    def extend(self, b, moves, nodes, cancel=None, keep=None, key=None):
         """EXPERIMENTAL (V2): {uci: cp} of a search on the given moves only (MultiPV over them, hash cleared, final values), as
-        nn/sf_adaptive/pilot.search. Cached like evaluate (the moves, in their order, are part of the key)."""
+        nn/sf_adaptive/pilot.search. Cached like evaluate (the moves, in their order, are part of the key).
+        keep: the game of the previous search on this position, whose hash is kept (values_v3, with its own key: always searched)."""
         import chess.engine
         self.configure()
         # the moves IN THEIR ORDER are part of the key: Stockfish's MultiPV search over root moves depends on their order (2026-11-12: the same
         # three moves in another order gave up to 25 cp apart), and the data searched each candidate list in its own order (nn/sf_adaptive/extend.py)
-        key = sf_cache_key(b, f"ext{nodes}:{','.join(moves)}", self.threads, self.eng.id.get("name", ""))
-        hit = SF_CACHE.get(key)
+        key = key or sf_cache_key(b, f"ext{nodes}:{','.join(moves)}", self.threads, self.eng.id.get("name", ""))
+        hit = SF_CACHE.get(key) if keep is None else None
         if hit is not None:
             return dict(hit[0])
         if stop_flag.is_set():
             return None
-        self.eng.configure({"Clear Hash": None})
+        if keep is None:
+            self.eng.configure({"Clear Hash": None})
         mv = [chess.Move.from_uci(m) for m in moves]
         if cancel is None:
-            infos = self.eng.analyse(chess.Board(b.fen()), chess.engine.Limit(nodes=nodes), multipv=len(mv), root_moves=mv, game=object())   # FEN only, as the data
+            infos = self.eng.analyse(chess.Board(b.fen()), chess.engine.Limit(nodes=nodes), multipv=len(mv), root_moves=mv, game=keep or object())   # FEN only, as the data
         else:   # cancellable (Toby 2's speculative complements): the same search; analyse() is analysis() + wait() + multipv
             with self.eng.analysis(chess.Board(b.fen()), chess.engine.Limit(nodes=nodes), multipv=len(mv), root_moves=mv, game=object()) as an:
                 for _ in an:
@@ -1538,6 +1541,76 @@ class StockfishCalc:
             return None
         SF_CACHE.put(key, (dict(res), {}))
         return dict(res)
+
+    def values_v3(self, b, candidates, nodes, on_free=None, on_first=None):
+        """Toby 2's values since 2.2 ("Stockfish V3"), three searches of nodes = (every move, free, deepened) on one engine: every legal move; a
+        free search of the best 3 moves; a search of candidates(free moves) alone. -> (values after the first two, free moves, candidates, deepened
+        values) or None if stopped. The hash is cleared before the first search and KEPT until the last one: the answer still depends on the
+        position and the candidates only. The fifty-move counter is given as 0 under 40: it changes a short search a lot, the position hardly at
+        all. on_first(values) / on_free(values): called once the first search / the first two are done. Cached whole: a search with other candidates starts again from
+        the first one, so that its hash is the same."""
+        import chess.engine
+        self.configure()
+        fb = chess.Board(b.fen())   # the position alone (FEN), as V2
+        if fb.halfmove_clock < 40:
+            fb.halfmove_clock = 0
+        name, spec = self.eng.id.get("name", ""), "v3:" + "+".join(map(str, nodes))
+        k0 = sf_cache_key(fb, spec, self.threads, name)
+        hit, cands = SF_CACHE.get(k0), None
+        if hit is not None:
+            base, free = dict(hit[0]), list(hit[1]["free"])
+            cands = candidates(free)
+            h2 = SF_CACHE.get(sf_cache_key(fb, spec + ":" + ",".join(cands), self.threads, name)) if len(cands) >= 2 else ({}, {})
+            if h2 is not None:
+                for f in (on_first, on_free):
+                    if f is not None:
+                        f(dict(base))
+                return base, free, cands, dict(h2[0])
+        base = self.evaluate(fb, nodes[0], fresh=True)
+        if base is None:
+            return None
+        if on_first is not None:
+            on_first(dict(base))
+        free = self._free(fb, nodes[1], min(3, len(base))) if len(base) >= 2 else {}
+        if free is None:
+            return None
+        base.update({u: cp for u, cp in free.items() if u in base})
+        free = [u for u in free if u in base]
+        SF_CACHE.put(k0, (dict(base), {"free": free}))
+        if on_free is not None:
+            on_free(dict(base))
+        cands = candidates(free)
+        ext = {}
+        if len(cands) >= 2:
+            ext = self.extend(fb, cands, nodes[2], keep=self._game, key=sf_cache_key(fb, spec + ":" + ",".join(cands), self.threads, name))
+            if ext is None:
+                return None
+        return base, free, cands, ext
+
+    def _free(self, fb, nodes, k):
+        """{uci: cp} of the best k moves, best first, hash kept: the deepest iteration in which every line is exact (neither bound), as the
+        port's choisirIteration; None if stopped."""
+        import chess.engine
+        per = {}
+        with self.eng.analysis(fb, chess.engine.Limit(nodes=nodes), multipv=k, game=self._game) as an:
+            for info in an:
+                if stop_flag.is_set():
+                    an.stop()
+                    return None
+                if info.get("pv") and "score" in info and not info.get("lowerbound") and not info.get("upperbound"):
+                    sc = info["score"].pov(fb.turn)
+                    per.setdefault(info.get("depth", 0), {})[info.get("multipv", 1)] = (
+                        info["pv"][0].uci(), (10000 if sc.mate() > 0 else -10000) if sc.is_mate() else sc.score())
+        ranks = max((max(v) for v in per.values()), default=0)
+        for d in sorted(per, reverse=True):
+            if len(per[d]) == ranks and len({u for u, _ in per[d].values()}) == ranks:
+                return dict(per[d][i] for i in sorted(per[d]))
+        res = {}   # no complete iteration: the best of each rank, without duplicates
+        for d in sorted(per, reverse=True):
+            for i in sorted(per[d]):
+                if per[d][i][0] not in res and len(res) < ranks:
+                    res[per[d][i][0]] = per[d][i][1]
+        return res
 
     def quit(self):
         try:
@@ -1712,6 +1785,9 @@ except Exception:  # noqa: BLE001
 # V2 Stockfish values (sealed test v5, amendments 2-4): 150k nodes over every move, then 250k on the candidates (fine-tuned Maia's top 3 +
 # Stockfish's top 2). Used by Precision Accurate (network T10) and Hybrid (H8, with Leela's raw policy), Classical with the fine-tuned Maia.
 V2_BASE, V2_EXT = 150000, 250000
+# Toby 2's values since 2.2 (StockfishCalc.values_v3): every move, then a free search of the best 3, then those and the network's top 3. The same
+# 400k nodes as V2, but the hash is kept between the searches. None (TOBY2_VALUES=V2): V2, for checks.
+T2_NODES = None if os.environ.get("TOBY2_VALUES") == "V2" else (100000, 200000, 100000)
 _EXP_LC0_LOCK = threading.Lock()
 
 
@@ -3160,13 +3236,13 @@ def t2_searcher():
     if T2["search"] is None:
         if T2["eng"] is None and os.path.exists(SF_PATH):
             T2["eng"] = StockfishCalc(fixed_threads=T2_SF_THREADS)   # 1 thread, Hash 64 MB cleared before every search: the training values' settings
-        if T2.get("spec3") is None and t2_spec3_wanted() and os.path.exists(SF_PATH):
+        if T2_NODES is None and T2.get("spec3") is None and t2_spec3_wanted() and os.path.exists(SF_PATH):
             try:   # a third single-thread Stockfish: speculative complements on B's top 3 + pass 1's provisional top 2 (output-identical)
                 T2["spec3"] = StockfishCalc(fixed_threads=1)
             except Exception:  # noqa: BLE001
                 T2["spec3"] = None
-        T2["search"] = _T2MOD.Toby2Search(T2["net"], T2["eng"], spec_engine(), V2_BASE, V2_EXT, maia_top3=t2_maia_top3, spec_lock=_SPEC["busy"],
-                                          cand_pass=(T2.get("cfg") or {}).get("candidate_pass", "masked"), spec3=T2.get("spec3"))
+        T2["search"] = _T2MOD.Toby2Search(T2["net"], T2["eng"], spec_engine() if T2_NODES is None else None, V2_BASE, V2_EXT, maia_top3=t2_maia_top3, spec_lock=_SPEC["busy"],
+                                          cand_pass=(T2.get("cfg") or {}).get("candidate_pass", "masked"), spec3=T2.get("spec3"), v3=T2_NODES)
     return T2["search"]
 
 
