@@ -407,13 +407,22 @@ export function moyenneEnfants(legal, logp, wdl) {
 }
 
 // ------------------------------------------------------------------------------------------- a full analysis (Toby2Search.run, without speculative searches)
-/** toby: creerToby(...); sf: creerStockfish(...). -> final distribution, W/D/L, values, candidates, times (ms). */
+/** Stockfish's nodes: every legal move, a free search of the best 3 moves, then a deepening of those and Toby's 3 most likely ones.
+    The hash is kept between the three, and the fifty-move counter is given as 0 under 40 (it changes a short search a lot, the position
+    hardly at all). Tested against RECETTE_PYTHON at the same total. */
+export const RECETTE = { tous: 100000, libre: 150000, approfondi: 150000 };
+/** toby_uci.py's recipe up to Toby 2.2: every move, then Toby's 3 most likely moves and Stockfish's best 2, hash cleared, true counter. */
+export const RECETTE_PYTHON = { tous: 150000, libre: 0, approfondi: 250000 };
+const sansCompteur = fen => { const t = fen.split(' '); if (+t[4] < 40) t[4] = '0'; return t.join(' '); };
+
+/** toby: creerToby(...); sf: creerStockfish(...). options.recette: RECETTE by default. -> final distribution, W/D/L, values, candidates, times (ms). */
 export async function analyser(toby, sf, fen, coups, E, Eo, cadence = 'classical', lieu = 'otb', options = {}) {
   const t0 = Date.now();
   const { pos } = historique(fen, coups);
   const fenCour = makeFen(pos.toSetup());
   const n = coupsLegaux(pos).length;
-  const pBase = sf.evaluer(fenCour, n);
+  const recette = options.recette || RECETTE, garder = recette.libre > 0, fenSf = garder ? sansCompteur(fenCour) : fenCour;
+  const pBase = sf.evaluer(fenSf, n, recette.tous);
   const prep = await toby.preparer(fen, coups, E, Eo, cadence, lieu, options.horloge || null);
   const masque = await toby.tetes(prep, null);
   // (provisional display, like toby_uci t2_provisional: the network alone, values masked, while Stockfish computes)
@@ -422,9 +431,15 @@ export async function analyser(toby, sf, fen, coups, E, Eo, cadence = 'classical
   if (options.arret && options.arret()) return null;   // (stopped: Stockfish was told to stop, its values are not complete)
   const t1 = Date.now();
   const top3 = top(prep.legal, masque.logp, 3);
-  const cands = candidats(top3, base.valeurs);
   const v = { ...base.valeurs };
-  if (cands.length >= 2) for (const [u, cp] of Object.entries(await sf.etendre(fenCour, cands))) if (u in v) v[u] = cp;
+  let cands = candidats(top3, base.valeurs);
+  if (garder && n >= 2) {
+    const libres = (await sf.lignes(fenSf, recette.libre, Math.min(3, n), true)).filter(l => l.uci in v);
+    if (options.arret && options.arret()) return null;
+    for (const l of libres) v[l.uci] = l.cp;
+    cands = [...new Set([...top3, ...libres.map(l => l.uci)])];
+  }
+  if (cands.length >= 2) for (const [u, cp] of Object.entries(await sf.etendre(fenSf, cands, recette.approfondi, garder))) if (u in v) v[u] = cp;
   const t2 = Date.now();
   const d = await toby.distribution(prep, v);
   return { ...d, valeurs: v, base: base.valeurs, profondeur: base.profondeur, candidats: cands, top3, fen: fenCour,
@@ -481,7 +496,7 @@ export function coupsApprofondis(ev) {
 export async function approfondir(toby, sf, fen, coups, E, Eo, cadence = 'classical', lieu = 'otb', ev, options = {}) {
   const w = options.poids ?? POIDS_APPROFONDI;
   const suivante = options.ligneSuivante || (async u => {
-    const e = await evaluer(toby, sf, fen, [...coups, u], Eo, E, cadence, lieu, { arret: options.arret });
+    const e = await evaluer(toby, sf, fen, [...coups, u], Eo, E, cadence, lieu, { arret: options.arret, recette: options.recette });
     return e && e.position;
   });
   const enfants = { ...ev.enfants }, approfondis = [];

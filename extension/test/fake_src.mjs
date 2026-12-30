@@ -10,7 +10,7 @@ document.documentElement.className = q.get('theme') === 'light' ? 'light' : 'dar
 if (q.get('letters') === '1') document.body.classList.add('piece-letter');
 const kind = q.get('kind') || 'game';
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-const LINE = 'e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7 f1e1 b7b5 a4b3 d7d6 c2c3 e8g8 h2h3'.split(' ');
+const LINE = (q.get('moves') || 'e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7 f1e1 b7b5 a4b3 d7d6 c2c3 e8g8 h2h3').split(' ');   // moves=: another game, in UCI
 
 const nodes = [{ fen: START, uci: null, ply: 0 }];
 let pos = Chess.fromSetup(parseFen(START).unwrap()).unwrap();
@@ -23,7 +23,7 @@ nodes.forEach((n, i) => { n.children = nodes[i + 1] ? [nodes[i + 1]] : []; });
 const startPly = q.has('ply') ? +q.get('ply') : nodes.length - 1;
 const study = kind === 'broadcast' ? {
   relay: {}, isCevalAllowed: () => true,
-  data: { chapter: { id: 'ch1', tags: [['White', 'Player A'], ['Black', 'Player B'], ['WhiteElo', '2731'], ['BlackElo', '2690'],
+  data: { chapter: { id: 'ch1', tags: [['White', 'Player A'], ['Black', 'Player B'], ['WhiteElo', q.get('elo') || '2731'], ['BlackElo', q.get('elo') || '2690'],
     ['TimeControl', '40/5400+30:1800+30'], ['Site', 'Wijk aan Zee']] } },
 } : null;
 const ctrl = {

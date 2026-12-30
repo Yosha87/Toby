@@ -82,7 +82,7 @@ largest difference between the two answers. It must run on a real machine: the t
 | `src/engine.js` | Toby's engine in a worker of its own (the network, and Stockfish in a nested worker), so the panel never freezes |
 | `src/gpu_check.mjs`, `static/gpu_check.json` | the graphics card's check at start (positions, tolerance, the processor's answer) |
 | `src/players.mjs` | Elo, time control and venue from the page |
-| `src/toby.mjs`, `src/stockfish_toby.mjs`, `src/elo.mjs` | the JavaScript port of Toby 2 (copied from `js/` of the public repository) |
+| `src/toby.mjs`, `src/stockfish_toby.mjs`, `src/elo.mjs` | the JavaScript port of Toby 2 (`js/` of the public repository), with the Stockfish budgets of the lite version (`RECETTE`: 100,000 nodes on every move, 150,000 on a free search of the best 3, 150,000 on those and Toby's 3 most likely moves, one hash) |
 | `bench.html`, `src/bench.js`, `src/bench_worker.js` | the speed test, processor vs graphics card |
 
 ## Licence and credits

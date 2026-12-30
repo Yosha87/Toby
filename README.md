@@ -57,7 +57,8 @@ installer is not notarized by Apple). It was tested on Robert's Mac, not on ours
 network files and fidelity checks: [js/](js/README.md).
 
 **On Lichess**: Toby for Lichess, a browser extension (Chrome, Firefox) that shows Toby 2 Standard on analysis, study and broadcast
-pages. Install: https://toby.tribychess.org/lichess. Sources: [extension/](extension/README.md).
+pages. Install: [Firefox](https://addons.mozilla.org/firefox/addon/toby-for-lichess/), [Chrome](https://toby.tribychess.org/lichess). Sources:
+[extension/](extension/README.md).
 
 ## Running from source (other systems)
 
