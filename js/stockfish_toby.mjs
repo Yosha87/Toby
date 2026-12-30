@@ -1,6 +1,7 @@
 /* Toby 2's Stockfish recipe (toby_uci.StockfishCalc.evaluate / extend, as read by python-chess) for any UCI Stockfish:
    a WebAssembly worker in the browser, a process in Node. `envoyer(ligne)` writes a command; `abonner(f)` receives every line.
-   Before each search: ucinewgame (python-chess sends it for every new position or game), hash cleared, FEN only. */
+   Before each search: ucinewgame (python-chess sends it for every new position or game), hash cleared, FEN only; the hash is kept
+   when the caller asks for it (garder) and the previous search was on the same position. */
 
 function lireInfo(l) {
   const t = l.split(' '), o = {};
@@ -28,22 +29,26 @@ export function creerStockfish(envoyer, abonner, { threads = 1, hash = 64 } = {}
   const pret = attendre(['uci'], 'uciok').then(() => attendre([`setoption name Threads value ${threads}`, `setoption name Hash value ${hash}`, 'isready'], 'readyok'));
 
   // one search at a time (the game review chains several: positions, moves played, lines)
-  let file = Promise.resolve();
-  function chercher(fen, nodes, multipv, searchmoves) {
-    const p = file.then(() => chercher1(fen, nodes, multipv, searchmoves));
+  let file = Promise.resolve(), derniere = null;   // derniere: the position of the previous search
+  function chercher(fen, nodes, multipv, searchmoves, garder = false) {
+    const p = file.then(() => chercher1(fen, nodes, multipv, searchmoves, garder));
     file = p.catch(() => {});
     return p;
   }
-  async function chercher1(fen, nodes, multipv, searchmoves) {
+  async function chercher1(fen, nodes, multipv, searchmoves, garder) {
     await pret;
-    await attendre(['ucinewgame', 'setoption name Clear Hash', `setoption name MultiPV value ${multipv}`, 'isready'], 'readyok');
+    const vider = garder && derniere === fen ? [] : ['ucinewgame', 'setoption name Clear Hash'];
+    derniere = fen;
+    await attendre([...vider, `setoption name MultiPV value ${multipv}`, 'isready'], 'readyok');
     return attendre([`position fen ${fen}`, `go nodes ${nodes}` + (searchmoves ? ' searchmoves ' + searchmoves.join(' ') : '')], 'bestmove');
   }
 
-  /** Pass 1: { uci: cp for the side to move } for every legal move, from the deepest complete iteration within the budget. */
+  /** Pass 1: { uci: cp for the side to move } for every legal move, from the deepest iteration completed within the budget.
+   *  An iteration is dated by the line that completed it: when the search stops in the middle of depth d + 1, Stockfish prints
+   *  depth d again with the final node count (just above the budget), which must not discard it. */
   async function evaluer(fen, n, nodes = 150000) {
     const lignes = await chercher(fen, nodes, n);
-    const per = {}, nod = {}, dernier = {};
+    const per = {}, fini = {}, dernier = {};
     for (const l of lignes) {
       if (!l.startsWith('info ')) continue;
       const i = lireInfo(l);
@@ -52,12 +57,12 @@ export function creerStockfish(envoyer, abonner, { threads = 1, hash = 64 } = {}
       dernier[u] = i.score;
       const d = i.depth || 0;
       if (d >= 8 && !i.lowerbound && !i.upperbound) {
-        (per[d] ||= {})[u] = i.score;
-        nod[d] = Math.max(nod[d] || 0, i.nodes || 0);
+        if ((per[d] ||= {})[u] === undefined) fini[d] = i.nodes || 0;
+        per[d][u] = i.score;
       }
     }
     const pleines = Object.keys(per).map(Number).filter(d => Object.keys(per[d]).length === n);
-    const faites = pleines.filter(d => nod[d] <= nodes);
+    const faites = pleines.filter(d => fini[d] <= nodes);
     if (pleines.length) {
       const d = faites.length ? Math.max(...faites) : Math.min(...pleines);
       return { valeurs: per[d], profondeur: d };
@@ -67,9 +72,9 @@ export function creerStockfish(envoyer, abonner, { threads = 1, hash = 64 } = {}
   }
 
   /** Pass 2: MultiPV over the given moves (in their order), final values (last line of each rank, like python-chess). */
-  async function etendre(fen, coups, nodes = 250000) {
+  async function etendre(fen, coups, nodes = 250000, garder = false) {
     // python-chess's rule (the one the real Toby uses), not choisirIteration: the port must stay identical to the Python code
-    const ls = await chercher(fen, nodes, coups.length, coups);
+    const ls = await chercher(fen, nodes, coups.length, coups, garder);
     const rangs = [];
     for (const l of ls) {
       if (!l.startsWith('info ')) continue;
@@ -91,8 +96,8 @@ export function creerStockfish(envoyer, abonner, { threads = 1, hash = 64 } = {}
   }
 
   /** Principal lines (game review): [{ uci, cp }] per MultiPV rank, final values, cp for the side to move (mates ±10000); [] if the game is over. */
-  async function lignes(fen, nodes = 200000, multipv = 2) {
-    return choisirIteration(await chercher(fen, nodes, multipv));
+  async function lignes(fen, nodes = 200000, multipv = 2, garder = false) {
+    return choisirIteration(await chercher(fen, nodes, multipv, null, garder));
   }
 
   /** The lines of the deepest iteration in which every MultiPV rank is exact (neither "lowerbound" nor

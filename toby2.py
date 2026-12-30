@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """toby2.py - Toby 2's move model at engine time: network B (Leela BT4 body fine-tuned on human games, a move head and a W/D/L head)
-with Stockfish 19 values computed by Toby 1.0's recipe (MultiPV 150k nodes on every legal move, then 250k on the candidates).
+with Stockfish 19 values (since 2.2, three searches: every legal move, a free search of the best 3, a deepening: values_v3; before, Toby 1.0's
+recipe: MultiPV 150k nodes on every legal move, then 250k on the candidates).
 Part of Toby (AGPL v3, see LICENSE). Network B is a modified Leela Chess Zero BT4 network (GPL-3.0-or-later); its architecture and
 input encoding are Leela Chess Zero's (GPL v3): see NOTICE.md.
 
@@ -960,12 +961,13 @@ class Toby2Search:
     """Values + network for one position. eng / spec: toby_uci.StockfishCalc engines (single thread; spec may be None on one core);
     v2_base / v2_ext: node budgets (toby_uci.V2_BASE / V2_EXT). maia_top3: a function board -> Maia C's top 3 (candidate source "Maia C")."""
 
-    def __init__(self, net, eng, spec, v2_base, v2_ext, maia_top3=None, spec_lock=None, cand_pass="masked", spec3=None):
+    def __init__(self, net, eng, spec, v2_base, v2_ext, maia_top3=None, spec_lock=None, cand_pass="masked", spec3=None, v3=None):
         if cand_pass not in CANDIDATE_PASSES:
             raise ValueError(f"candidate pass {cand_pass}")
         self.cand_pass = cand_pass
         self.spec3 = spec3   # third single-thread Stockfish (optional): speculative complements on B's top 3 + pass 1's provisional top 2
         self.net, self.eng, self.spec = net, eng, spec
+        self.v3 = v3   # the node budgets of StockfishCalc.values_v3 (one engine, one after the other), or None: V2 (two passes, speculation)
         self.v2_base, self.v2_ext = v2_base, v2_ext
         self.maia_top3 = maia_top3
         self.spec_lock = spec_lock or threading.Lock()   # toby_uci passes _SPEC["busy"]: the second engine is shared with review batches
@@ -1031,7 +1033,7 @@ class Toby2Search:
         legal = [m.uci() for m in board.legal_moves]   # = encode()'s order; the encoding itself runs in the body thread (Stockfish starts first)
         res = {"legal": legal, "source": source, "values": None, "candidates": None, "lfeat": None,
                "path": dict(self.net.label, candidates=source if values and self.eng is not None else "-",
-                            values="Stockfish V2" if values and self.eng is not None else "masked")}   # every answer records its path (no silent fallback)
+                            values=("Stockfish V3" if self.v3 else "Stockfish V2") if values and self.eng is not None else "masked")}   # every answer records its path (no silent fallback)
         if leela is not None and (not values or self.eng is None):
             res["path"].update(head="off", leela="not run: the head needs Stockfish values")
             leela = None
@@ -1153,18 +1155,66 @@ class Toby2Search:
         sys.setswitchinterval(SEARCH_SWITCH_INTERVAL)   # the body thread (GPU / CPU network work) waits less for the interpreter lock
         bt.start()
         tb0 = time.time()
-        base = self.eng.evaluate(board, self.v2_base, on_depth=maybe_spec3 if self.spec3 is not None else None)
-        tm["sf_pass1"] = time.time() - tb0
-        bt.join()
-        sys.setswitchinterval(sw)
+        def next_prefetch():   # the next search's body pass runs while this one waits for its complements
+            if self.next_body is not None:
+                job, self.next_body = self.next_body, None
+                try:
+                    self.prefetch_body(*job)
+                except Exception:  # noqa: BLE001
+                    self._prebody = None
+
+        def _lf_get():
+            if lth is None:
+                return None
+            lth.join(2.0)
+            return None if (lth.is_alive() or "err" in lbox) else lbox.get("lf")
+
+        def base_known(values_):
+            if on_base is not None:
+                try:
+                    on_base(body_box["enc"], body_box["out"], dict(values_), _lf_get)
+                except Exception:  # noqa: BLE001
+                    pass
+        v3, first_th = None, []
+        if self.v3:   # one engine: the third search waits for the network's top 3 (body thread), then follows on the same hash
+            def v3_candidates(free):
+                tm["sf_pass1"] = time.time() - tb0
+                bt.join()
+                sys.setswitchinterval(sw)
+                if "err" in body_box:
+                    raise body_box["err"]
+                g = body_box.get("guess", guess)
+                if g is None:   # base150k: the network on the values known so far
+                    fb, sb = self.net.features(body_box["enc"], v3_base, E)
+                    g = body_box["guess"] = top_moves(body_box["enc"]["legal"], self.net.heads(body_box["enc"], body_box["out"], fb, sb)[0], 3)
+                return [u for u in dict.fromkeys([*g, *free]) if u in legal]
+            v3_base = {}
+
+            def on_first(values_):   # the work on the next positions starts during the free search, as soon as the network's body is there too
+                def _go():
+                    bt.join()
+                    if "err" not in body_box:
+                        next_prefetch()
+                        base_known(values_)
+                first_th.append(threading.Thread(target=_go, daemon=True))
+                first_th[-1].start()
+            try:
+                v3 = self.eng.values_v3(board, v3_candidates, self.v3, on_free=v3_base.update, on_first=on_first)
+            finally:
+                bt.join()
+                for t_ in first_th:   # its prefetch has started: before_heads can wait for it
+                    t_.join()
+                sys.setswitchinterval(sw)
+            base = v3[0] if v3 is not None else None
+        else:
+            base = self.eng.evaluate(board, self.v2_base, on_depth=maybe_spec3 if self.spec3 is not None else None)
+            tm["sf_pass1"] = time.time() - tb0
+            bt.join()
+            sys.setswitchinterval(sw)
         if "err" in body_box:
             raise body_box["err"]
-        if self.next_body is not None:   # the next search's body pass runs while this one waits for its complements
-            job, self.next_body = self.next_body, None
-            try:
-                self.prefetch_body(*job)
-            except Exception:  # noqa: BLE001
-                self._prebody = None
+        if v3 is None:
+            next_prefetch()
         if body_box.get("prefetched"):
             tm["body_prefetched"] = 1.0
         enc = body_box["enc"]
@@ -1187,20 +1237,12 @@ class Toby2Search:
             res["masked_logp"] = lpb
             tm["candidates_pass"] = time.time() - tc
         res["path"]["candidate_pass"] = self.cand_pass if source == "Network" else "-"
-        cands = v2_candidates(guess, base)
-        if on_base is not None:
-            def _lf_get():
-                if lth is None:
-                    return None
-                lth.join(2.0)
-                return None if (lth.is_alive() or "err" in lbox) else lbox.get("lf")
-            try:
-                on_base(enc, body_box["out"], dict(base), _lf_get)
-            except Exception:  # noqa: BLE001
-                pass
-        ext = None
+        cands = v3[2] if v3 is not None else v2_candidates(guess, base)
+        if v3 is None:
+            base_known(base)
+        ext = v3[3] if v3 is not None else None
         t2 = time.time()
-        if len(cands) >= 2:
+        if v3 is None and len(cands) >= 2:
             if th is not None and cands == guess:
                 th.join()
                 ext = sres.get("v")

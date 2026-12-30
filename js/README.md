@@ -14,15 +14,15 @@ With the same Stockfish as the Python engine, the port gives the same moves and 
 | Check | Result |
 |---|---|
 | Network, encoding, heads and penalty, fp32 body, 123 positions (`test_toby.mjs`) | 123/123 same move and top 3; probabilities within 2.3e-6 |
-| Full pipeline against `Toby2Search.run`, fp32 body, 40 positions (`test_complet.mjs`) | 40/40 same move, candidates and Stockfish values; probabilities within 1.5e-6 |
-| Same, with the 8-bit body served to browsers | 40/40 same move; probabilities: max difference 0.024, mean 4.3e-4 |
+| Full pipeline against `Toby2Search.run`, fp32 body, 40 positions (`test_complet.mjs`) | 40/40 same move, candidates and Stockfish values; probabilities within 1.3e-5 |
+| Same, with the 8-bit body served to browsers | 38/40 same move; probabilities: max difference 0.12, mean 5.0e-4 |
 
 **Choice of Stockfish.** The port works with any UCI Stockfish (`stockfish_toby.mjs`); the integrator chooses:
 
 - **full Stockfish 19** (WebAssembly build, about 75 MB more to download): the same moves and probabilities as Toby 2, as above;
 - **Stockfish 19 lite** (small NNUE): lighter and faster, but Toby 2 was trained with the full Stockfish values. On 40 positions,
   8-bit body + Stockfish 19 lite plays the same move as fp32 body + full Stockfish 19 in 38/40 cases; probabilities differ by at
-  most 0.066 (mean 2.0e-3).
+  most 0.16 (mean 1.5e-3). Pass `{ recette: RECETTE_LITE }` to `analyser()`.
 
 The Lab of yoshacademie.fr uses Stockfish 19 lite.
 
@@ -42,7 +42,7 @@ Built from `toby2_b.pt` (SHA-256 3219cfc6f01bcd218441f67466475f27b05174fd462c40c
 ## Modules
 
 - `toby.mjs`: the engine (`creerToby`, `analyser`, `historique`, `coupsLegaux`, `jouer`).
-- `stockfish_toby.mjs`: Toby's two-pass Stockfish recipe for any UCI Stockfish (WebAssembly worker or process).
+- `stockfish_toby.mjs`: Toby's three-search Stockfish recipe for any UCI Stockfish (WebAssembly worker or process).
 - `niveau.mjs`: playing-strength estimate from the moves of a game, as in Siby.
 - `elo.mjs`: Lichess / Chess.com rating to FIDE equivalent.
 - `think_time.mjs`: a human-like thinking time for games against Toby. **It has no counterpart in the Python engine.**

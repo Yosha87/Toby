@@ -7,11 +7,12 @@ import toby2 as T
 import ref_sf as R
 R.ouvrir(sfbin)
 class Moteur:
-    def evaluate(self, b, nodes, on_depth=None): return R.evaluate(b, nodes)[0]
-    def extend(self, b, moves, nodes, cancel=None): return R.extend(b, moves, nodes)
+    def values_v3(self, b, candidates, nodes, on_free=None, on_first=None):
+        r = R.values_v3(b, candidates, nodes)
+        return None if r is None else (r[1], list(r[2]), r[3], r[4])
 net = T.Toby2Net(pt, runtime="torch")
 cfg = json.load(open(depot + "/nets/toby2_standard.json"))
-S = T.Toby2Search(net, Moteur(), None, 150000, 250000)
+S = T.Toby2Search(net, Moteur(), None, 150000, 250000, v3=R.NODES)
 side = T.Toby2Net.side_inputs(None, None, None, None, "classical", "otb")
 out = []
 for r in json.load(open(refF))[:N]:
