@@ -26,7 +26,8 @@ moves they are likely to play, blunders included.
   chances of winning, drawing and losing, for the players' ratings and the time control.
 * **Calculation:** Stockfish 19 computes the value of each candidate move; Toby uses it to correct the network, for example to keep
   blunders as frequent as in real games.
-* **Accurate** (with an NVIDIA graphics card or an Apple Silicon Mac, classical games): a Leela search adds a second look at each move.
+* **Accurate** (with an NVIDIA graphics card or an Apple Silicon Mac): in classical games, for players rated 2400 or more, a Leela search
+  adds a second look at each move. Everywhere else it is the same as Standard.
 
 Toby is the full version of [Oracle](https://github.com/Yosha87/Oracle) (2024), the proof of concept of this approach. *Yosha Iglesias*
 
@@ -37,7 +38,21 @@ On 2,201 over-the-board classical games kept out of training, Toby 2 finds the m
 
 ## Download
 
-**Toby 2, version 2.1** (December 2026; 2.0: November 2026): https://toby.tribychess.org
+**Toby 2, version 2.2** (December 2026; 2.1 and 2.0: December and November 2026): https://toby.tribychess.org
+
+**New in 2.2:** steadier evaluations. The position's win / draw / loss is the mean of its moves' win / draw / loss, weighted by how
+likely each move is. Each move's own evaluation comes from the network alone (Stockfish is not run move by move), and it drifted:
+the shown evaluation could overshoot, then come back when Deepening refined it. 2.2 corrects each move's evaluation towards what
+Stockfish would add, at no extra cost. On classical games 2250+ kept out of the fit, the drift fell from +1.6 to -0.4 points of
+expected score on average, and from -4.7 to -2.8 online; the predicted results got closer to the real ones.
+
+Stockfish's calculation is also better used, for about the same number of nodes (400,000 per position): it looks at every move, then
+searches its best 3 moves freely, then deepens those and Toby's 3 most likely moves, and keeps its memory from one step to the next. On
+59 published tactics that Toby missed in a first test, Accurate now sees 25 instead of 5; on 426 that it found, it keeps 397 instead of
+423. The prediction of human moves does not change measurably. Accurate takes about 0.1 s more per position (NVIDIA A40).
+
+Accurate's Leela search now runs only from 2400, where it helps a little: over 30,061 moves of classical games, it finds 68.1 % of the moves
+played at 2400+ (Standard 68.0 %), and 70.2 % at 2600+ (Standard 69.4 %).
 
 | Package | For |
 |---|---|
@@ -66,7 +81,7 @@ On a Mac, use the macOS port above. Elsewhere, Toby 2 Standard runs from this re
 Linux). Accurate needs an NVIDIA graphics card.
 
 1. Clone this repository.
-2. Put the network `toby2_b.pt` (371 MB, too large for a GitHub repository) in `nets/`: download any 2.0 or 2.1 package from
+2. Put the network `toby2_b.pt` (371 MB, too large for a GitHub repository) in `nets/`: download any 2.0, 2.1 or 2.2 package from
    https://toby.tribychess.org (the smallest is Toby-light, 0.63 GB) and copy its `Toby/nets/toby2_b.pt`. The other files
    (`toby2_level.pt`, `toby2_level_cal.json`, `toby2_lhead.pt`, the product files) are already in `nets/`. Checksums: [BUILD.md](BUILD.md).
 3. Create a Python 3.11 environment, then `pip install -r requirements.txt` (on Linux, the CPU build of PyTorch:
@@ -80,7 +95,7 @@ Linux). Accurate needs an NVIDIA graphics card.
    exec /path/to/venv/bin/python /path/to/Toby/toby_uci.py
    ```
 
-Check: `uci` prints `info string toby version 2.1`, and no line says a file is missing.
+Check: `uci` prints `info string toby version 2.2`, and no line says a file is missing.
 
 ## Speed
 
@@ -97,14 +112,14 @@ Check: `uci` prints `info string toby version 2.1`, and no line says a file is m
 | `Time Control` | Classical, Rapid, Blitz or Bullet. Bullet: online play, no blunder penalty; the clocks come from `go wtime btime`. Below 10 s on the clock (without `movetime`), the network answers alone, without Stockfish values. |
 | `Base Time`, `Increment` | The game's time control in seconds (base time, increment); 0 / -1 (default): unknown, or the increment taken from the `go` command. |
 | `Temperature` | Temperature of the drawn move when Toby plays a game (hidden `Mode` = Human), in hundredths; the probabilities shown never change. -1 (default): 1.2 in Bullet, 1.0 otherwise; 0: the most likely move. |
-| `Toby 2 Product` | Standard (any computer) or Accurate (NVIDIA graphics card, classical; listed only where it can run). |
+| `Toby 2 Product` | Standard (any computer) or Accurate (NVIDIA graphics card; classical, from 2400; listed only where it can run). |
 | `Network Device` | Where the network runs: Auto (default: the product's choice), CPU or GPU. |
 | `Network Threads`, `Stockfish Threads` | Processor threads of the network and of Stockfish; 0 (default): automatic. |
 | `Move Evaluations` | Toby 2 (default): the win / draw / loss of each move, for these players; Off. |
 | `Position Evaluation` | Toby 2 (default): the position's win / draw / loss from the likely moves; Network: the network's own estimate. |
 | `Deepening` | On (default): in infinite analysis, refines the win / draw / loss of the most likely moves. |
 | `Provisional Lines` | On (default): a first answer from the network, then the full answer (not under a game clock). |
-| `Leela Head` | Accurate only: Product (default: on in classical), On or Off. |
+| `Leela Head` | Accurate only: Product (default: on in classical when the player to move is rated 2400 or more), On or Off. |
 | `Display` | ChessBase, Nibbler, Standard or Full (for interfaces built for Toby, such as Siby); detected automatically. |
 | `MultiPV`, `UCI_ShowWDL` | Number of lines shown (default 500: every listed move) and the win / draw / loss in each line. |
 
