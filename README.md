@@ -51,7 +51,7 @@ searches its best 3 moves freely, then deepens those and Toby's 3 most likely mo
 59 published tactics that Toby missed in a first test, Accurate now sees 25 instead of 5; on 426 that it found, it keeps 397 instead of
 423. The prediction of human moves does not change measurably. Accurate takes about 0.1 s more per position (NVIDIA A40).
 
-Accurate's Leela search now runs only from 2400, where it helps: over 30,061 moves of classical games, it finds 68.1 % of the moves
+Accurate's Leela search now runs only from 2400, where it helps a little: over 30,061 moves of classical games, it finds 68.1 % of the moves
 played at 2400+ (Standard 68.0 %), and 70.2 % at 2600+ (Standard 69.4 %).
 
 | Package | For |
