@@ -45,7 +45,7 @@ sys.path.insert(0, str(HERE))
 from toby_rating_convert import from_fide, to_fide  # noqa: E402
 
 NAME = "Toby - The Oracle By Yosha"
-VERSION = "2.2"   # 2.2 (Yosha, 2026-12-23) = 2.1 + the C7 per-move W/D/L correction (each evaluated move's W/D/L mapped to the network's Stockfish-informed one, every time control but Bullet; replaces the classical Y60 rule). 2.1 (Yosha, 2026-12-18) = 2.0 + Time Control Bullet, Rating Source Lichess Bullet, option Temperature. 2.0: "Toby 2", version 2.0 (Yosha, 2026-11-22) = internal 2.2.2: 2.2.1 (Toby 2.2 without Toby 1.0 / Maia) + the E_A display lines (the version Siby reads in toby_manifest.json and in Toby/VERSION)
+VERSION = "2.2"   # 2.2 (Yosha, 2026-12-23) = 2.1 + the C7 per-move W/D/L correction (each evaluated move's W/D/L mapped to the network's Stockfish-informed one, every time control but Bullet; replaces the classical Y60 rule), Stockfish's three searches (values_v3) and Accurate's Leela search from 2400 only (2026-12-30). 2.1 (Yosha, 2026-12-18) = 2.0 + Time Control Bullet, Rating Source Lichess Bullet, option Temperature. 2.0: "Toby 2", version 2.0 (Yosha, 2026-11-22) = internal 2.2.2: 2.2.1 (Toby 2.2 without Toby 1.0 / Maia) + the E_A display lines (the version Siby reads in toby_manifest.json and in Toby/VERSION)
 
 if sys.platform == "darwin":
     VERSION += "-macos.2"
