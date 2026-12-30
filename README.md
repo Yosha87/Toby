@@ -56,6 +56,10 @@ installer is not notarized by Apple). It was tested on Robert's Mac, not on ours
 **In the browser**: a JavaScript port of Toby 2 Standard, used by the Lab of [yoshacademie.fr](https://yoshacademie.fr). Sources,
 network files and fidelity checks: [js/](js/README.md).
 
+**On Lichess**: Toby for Lichess, a browser extension (Chrome, Firefox) that shows Toby 2 Standard on analysis, study and broadcast
+pages. Install: [Firefox](https://addons.mozilla.org/firefox/addon/toby-for-lichess/), [Chrome](https://toby.tribychess.org/lichess). Sources:
+[extension/](extension/README.md).
+
 ## Running from source (other systems)
 
 On a Mac, use the macOS port above. Elsewhere, Toby 2 Standard runs from this repository on any system with Python 3.11 (tested on

@@ -1,0 +1,73 @@
+{
+  "manifest_version": 3,
+  "name": "Toby for Lichess",
+  "short_name": "Toby",
+  "version": "0.1.7",
+  "description": "Toby 2, the human-like chess engine, beside Stockfish on Lichess analysis boards, studies and broadcasts.",
+  "homepage_url": "https://toby.tribychess.org",
+  "icons": {
+    "16": "icons/toby16.png",
+    "32": "icons/toby32.png",
+    "48": "icons/toby48.png",
+    "128": "icons/toby128.png"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://toby.tribychess.org/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://lichess.org/*"
+      ],
+      "js": [
+        "page.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://lichess.org/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "panel.html",
+        "panel.css",
+        "panel.js"
+      ],
+      "matches": [
+        "https://lichess.org/*"
+      ]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "toby@tribychess.org",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    }
+  },
+  "cross_origin_embedder_policy": {
+    "value": "require-corp"
+  },
+  "cross_origin_opener_policy": {
+    "value": "same-origin"
+  }
+}

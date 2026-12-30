@@ -1,0 +1,179 @@
+{
+ "format": "toby2-config/1",
+ "network": {
+  "file": "toby2_b.pt",
+  "sha256": "3219cfc6f01bcd218441f67466475f27b05174fd462c40c8a4053d9753a1b281",
+  "format": "toby2-b/1",
+  "source_model_sha256": "92babc35a289907bf1d228263fa1a03cd2867cea131b5409d7a83163bb322b83",
+  "source_model": "model_10M.pt",
+  "seed": 1,
+  "storage": "fp16 (exact: the training weights are fp16)",
+  "size_bytes": 371302841
+ },
+ "candidates": "Network",
+ "candidate_pass": "masked",
+ "candidate_procedure": [
+  "1. t = 0: B's body pass (ratings, cadence, venue; values never enter the body) in parallel with Stockfish pass 1 (MultiPV over every legal move, 150,000 nodes, 1 thread, Hash 64 MB cleared, FEN only)",
+  "2. as soon as the body is done: B's move head with EVERY value input masked (valued = 0 on all moves, as the masked-values training rows) -> B's top 3 (ties: the lower legal-move index first, numpy stable argsort)",
+  "3. candidates = that top 3 + Stockfish's top 2 at pass 1, legal, no duplicate, in this order (toby2.v2_candidates)",
+  "4. pass 2: MultiPV over the candidates (if >= 2), 250,000 nodes, Hash cleared; started on a second single-thread Stockfish as soon as the top 3 is known, kept only if the final candidate list equals the top 3, else recomputed (same values either way: each search starts from a cleared hash)",
+  "5. values = pass 1's, replaced by pass 2's on the candidates; B's heads on them -> distribution and W/D/L"
+ ],
+ "candidates_rule": "sealed protocol 11.2 gate 9 (report v7_toby2_final_ab.md section 8: Network). The sealed scoring must replicate candidate_procedure exactly (the engine's procedure, not the dev check's)",
+ "values": {
+  "rule": "Stockfish values given on every position (sealed protocol 1.4), classical below 2200 included",
+  "recipe": "toby_uci.sf_v2 = toby2.Toby2Search: Stockfish 19, MultiPV over every legal move at V2_BASE = 150,000 nodes, then MultiPV over the candidates (candidate source top 3 + Stockfish's top 2, toby_uci.v2_candidates order) at V2_EXT = 250,000 nodes; 1 thread, Hash 64 MB cleared before every search, FEN only, deepest completed iteration",
+  "stockfish": "Stockfish 19 (bench 2497913)",
+  "scored_path": "analysis (no time limit: values always computed)",
+  "short_time_masked_below_s": 0.6
+ },
+ "clock": {
+  "rule": "cadence only in analysis",
+  "inputs": "Time Control option = the game's cadence (Classical / Rapid / Blitz), venue OTB; base, increment and both clocks given as unknown (options Base Time 0, Increment -1)",
+  "full_clock_path": "go wtime btime (reported only)"
+ },
+ "position_evaluation": "Network (B's W/D/L head); Toby 1.0's line M only by rule 6.5",
+ "product": "Toby 2 Standard",
+ "protocol_name": "Toby 2 Fast (sealed protocol 1.1)",
+ "device": "cpu",
+ "compute": {
+  "cpu": {
+   "runtime": "torch",
+   "dtype": "fp32",
+   "threads": "2 for B (Network Threads 0 = auto) + 1 per Stockfish"
+  }
+ },
+ "head": null,
+ "e_f": {
+  "w_classical": null,
+  "w_rapid_blitz": null,
+  "use": "fallback only, if rules 6.2 / 6.3 select it (geometric mix with H6b / R10)"
+ },
+ "variants": {
+  "classical": "T2F",
+  "rapid_blitz": "B-rb"
+ },
+ "blunder_penalty": {
+  "classical": {
+   "form": "knots",
+   "knots_E": [
+    1550.0,
+    1850.0,
+    2125.0,
+    2400.0,
+    2650.0
+   ],
+   "knots_beta": [
+    0.007242599990197978,
+    0.012731208537117605,
+    0.012731208537442229,
+    0.019700399271486174,
+    0.058733091254022776
+   ],
+   "g": 1
+  },
+  "rule": "p'(m) proportional to p(m) exp(-beta(E) L(m)); L = ES(E, best value) - ES(E, v(m)) from the engine's Stockfish values (CLAUDE.md ES); l0 = 0; beta(E) = monotone PCHIP through (knots_E, knots_beta), flat outside the knots, g = 1 (no phase factor); W/D/L untouched; only with values; group classical only (rapid / blitz: no penalty)",
+  "report": "nn/reports/toby2_pass3_dev_fit.md (sections 6-9); protocol nn/PROTOCOL_TOBY2_PASS3_DRAFT.md sections 8-11",
+  "fit": "nn/pass3/fit_penalty.py --objective ll, even dev games, candidate g = 1 (T2F)"
+ },
+ "wdl_correction": {
+  "all": {
+   "form": "c7",
+   "deepened_scale": 1.0,
+   "groups": [
+    "classical OTB",
+    "rapid OTB",
+    "blitz OTB",
+    "rapid online",
+    "blitz online"
+   ],
+   "phi": "[1, uW-uL, uD, x, x^2, e, e^2]",
+   "params": [
+    -0.024816859318817667,
+    -0.041874600728213716,
+    0.010316357291223217,
+    0.1584715362054548,
+    -0.019579617415855337,
+    0.05756305676961722,
+    0.01706329209988372,
+    0.05354357815873381,
+    -0.023154374502489937,
+    0.0021615768366705173,
+    0.09490954673263478,
+    -0.01715535437984197,
+    0.0920676651090178,
+    0.032461879248600445,
+    0.007456747341572855,
+    -0.021032915712153075,
+    0.010132940630134616,
+    0.030494284124962964,
+    -0.0029923230770761942,
+    0.01111343663557613,
+    0.02016370485469842,
+    -0.013392406629677658,
+    -0.018044717999487505,
+    0.012734363236944332,
+    0.011649503240828129,
+    -0.0011564012788456129,
+    -0.027931647051751406,
+    -0.018473962905850613,
+    -0.021046242495383092,
+    0.00031213443054803856,
+    -0.0019373022876423497,
+    0.020782086526946214,
+    -0.0008254970626929007,
+    0.009874960401680236,
+    -0.002875951661929899,
+    -0.051378535694063476,
+    0.020045273055368733,
+    -0.012775221124883301,
+    0.0006361155800831689,
+    0.0025499583826014637,
+    -0.027561358324905742,
+    -0.014212377435634334,
+    -0.006621258111843022,
+    -0.025358549441073245,
+    0.07881682529985135,
+    0.06692252978452047,
+    -0.008867630024622729,
+    0.049299209475739875,
+    0.0076905530985233415,
+    0.07789579742546716,
+    -0.04312329953393172,
+    0.0015724607324520325,
+    0.04221889374433728,
+    -0.009606028742643028,
+    0.05483663579963659,
+    0.0062555783214699985,
+    0.00680002437360628,
+    -0.01777566316381543,
+    -0.001193108752136539,
+    0.009615290888965207,
+    -0.005455401145382965,
+    0.014563120259620406,
+    -2.4115142624258112e-05,
+    -0.020653880956348836,
+    0.007486412981734969,
+    0.024229101741171828,
+    0.0008997633774457787,
+    -5.4937306725300153e-05,
+    -0.012995231679194481,
+    -0.015484818859718114,
+    -0.02184651385916645,
+    9.857482257293377e-05,
+    0.017505085391236644,
+    0.017007293686454417,
+    0.0012796825382332508,
+    0.017869657862027724,
+    0.013096388244233296,
+    -0.04881668509540167,
+    0.02795542545236599,
+    0.03670328618712735,
+    -0.002818711912681382,
+    0.004969054631895761,
+    -0.02497497276635057,
+    0.0038475205351622965
+   ]
+  }
+ }
+}

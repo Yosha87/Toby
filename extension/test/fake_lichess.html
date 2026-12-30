@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<title>Fake Lichess analysis board (extension test)</title>
+<style>
+:root { --c-bg-page: #161512; --c-bg-box: #262421; --c-font: #bababa; --c-border: hsl(0 0% 21%); --c-font-dim: #8f8f8f; --c-primary: #3692e7;
+  --c-font-dimmer: hsl(from var(--c-font) h s 42%); --c-good: hsl(88 62% 37%); ---site-hue: 37; ---ui-roundness: 7px;
+  --c-metal-top: hsl(var(---site-hue) 7% 18%); --c-metal-bottom: hsl(var(---site-hue) 5% 15%);
+  --light-sq: #f0d9b5; --dark-sq: #b58863; ---block-gap: 15px; }
+html.light { --c-bg-page: #f2f2f2; --c-bg-box: #ffffff; --c-font: #4d4d4d; --c-border: hsl(0 0% 85%); --c-font-dim: #787878;
+  --c-font-dimmer: hsl(from var(--c-font) h s 70%); --c-metal-top: hsl(0 0% 96%); --c-metal-bottom: hsl(0 0% 93%); }
+body { margin: 0; background: var(--c-bg-page); color: var(--c-font); font: 14px 'Noto Sans', 'Segoe UI', sans-serif; }
+header { height: 60px; display: flex; align-items: center; padding: 0 20px; font-size: 22px; color: var(--c-font-dim); }
+main.analyse { display: grid; margin: 0 20px; ---cg-height: 512px;
+  ---analyse-gauge-col: var(---block-gap); ---analyse-gauge-offset: calc(var(---analyse-gauge-col) - 4px);
+  grid-template-columns: 512px var(---analyse-gauge-col) minmax(calc(320px - var(---analyse-gauge-offset)), calc(500px - var(---analyse-gauge-offset)));
+  grid-template-areas: 'board gauge tools' 'under . controls'; }
+main.analyse.gauge-on { ---analyse-gauge-col: calc(var(---block-gap) + 8px); }
+.analyse__board { grid-area: board; width: 512px; height: 512px; display: grid; grid-template: repeat(8, 1fr) / repeat(8, 1fr); }
+.analyse__board div { display: flex; align-items: center; justify-content: center; font-size: 46px; line-height: 1; }
+.analyse__board .l { background: var(--light-sq); } .analyse__board .d { background: var(--dark-sq); }
+.analyse__board .w { color: #fff; text-shadow: 0 0 2px #000, 0 0 1px #000; } .analyse__board .b { color: #000; }
+.eval-gauge { grid-area: gauge; width: var(---block-gap); height: var(---cg-height); margin: 0 4px; border-radius: var(---ui-roundness); position: relative; overflow: hidden;
+  background: linear-gradient(to bottom, #444 var(--eval-percent), #c0c0c0 var(--eval-percent)); }
+html.light .eval-gauge { background: linear-gradient(to bottom, #606060 var(--eval-percent), #fff var(--eval-percent)); }
+.eval-gauge::after { content: ''; position: absolute; inset: 0; box-shadow: 0 0 5px rgb(0 0 0 / .5) inset; border-radius: inherit; }
+.eval-gauge tick { position: absolute; left: 0; width: 100%; top: 50%; border-bottom: 7px solid #3692e7; margin-top: -3px; opacity: .9; }
+.analyse__tools { grid-area: tools; background: var(--c-bg-box); height: var(---cg-height); display: flex; flex-direction: column; border-radius: 3px; overflow: hidden; }
+.ceval { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 10px; border-bottom: 1px solid var(--c-border); }
+.ceval .switch { width: 30px; height: 16px; border-radius: 8px; background: #629924; }
+.ceval pearl { font-size: 24px; font-weight: 700; color: var(--c-font); }
+.ceval .engine { font-size: 13px; } .ceval .engine span { color: var(--c-font-dim); font-size: 11px; display: block; }
+.pv_box { border-bottom: 1px solid var(--c-border); font-size: 13px; }
+.pv_box .pv { height: 24px; line-height: 24px; padding: 0 8px; white-space: nowrap; overflow: hidden; border-top: 1px solid var(--c-border); }
+.pv_box .pv:first-child { border-top: 0; } .pv_box strong { display: inline-block; width: 42px; font-weight: 700; }
+/* Lichess's one-column layout (narrow portrait window): engine lines before the moves, by CSS order */
+@media (max-width: 799.98px) and (orientation: portrait) { .analyse__tools .ceval, .analyse__tools .pv_box { order: 1; } .analyse__tools .analyse__moves { order: 2; } }
+.analyse__moves { flex: 1; overflow-y: auto; font-size: 15px; display: grid; grid-template-columns: 40px 1fr 1fr; align-content: start; }
+.analyse__moves index { color: var(--c-font-dim); text-align: center; padding: 3px 0; background: var(--c-bg-page); opacity: .7; }
+.analyse__moves move { padding: 3px 8px; } .analyse__moves move.active { background: #3692e755; }
+.analyse__controls { grid-area: controls; height: 40px; background: var(--c-bg-box); margin-top: 2px; }
+.analyse__round-training { max-width: 520px; margin: 10px; font-size: 14px; color: var(--c-font, #bababa); }
+</style>
+</head>
+<body>
+<header>lichess.org (fake page for testing)</header>
+<main class="analyse variant-standard">
+  <div class="analyse__board main-board"></div>
+  <div class="eval-gauge" style="--eval-percent: 46%"><tick></tick></div>
+  <div class="analyse__tools">
+    <div class="ceval"><div class="switch"></div><pearl>+0.3</pearl><div class="engine">Stockfish 17.1 NNUE<span>Depth 23/99 · local</span></div></div>
+    <div class="pv_box">
+      <div class="pv"><strong>+0.3</strong> 10. d4 Bg4 11. Be3 exd4 12. cxd4 Na5 13. Bc2</div>
+      <div class="pv"><strong>+0.2</strong> 10. a4 Bd7 11. d4 Re8 12. Nbd2 h6</div>
+    </div>
+    <div class="analyse__moves"></div>
+  </div>
+  <div class="analyse__controls"></div>
+</main>
+<script src="fake.js"></script>
+</body>
+</html>

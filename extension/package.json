@@ -1,0 +1,4 @@
+{ "name": "toby-lichess-extension", "private": true, "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": { "chessops": "0.15.2", "onnxruntime-web": "1.31.1", "stockfish": "19.0.2" },
+  "devDependencies": { "esbuild": "0.24.0" } }

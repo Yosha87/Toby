@@ -1,0 +1,6 @@
+node_modules/
+dist/
+dist-firefox/
+test/out/
+*.zip
+test-out/
