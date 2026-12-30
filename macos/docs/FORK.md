@@ -3,7 +3,7 @@
 Original project and author: **Toby — The Oracle By Yosha**, Yosha Iglesias, https://github.com/Yosha87/Toby.
 Retain the original AGPL-3.0 LICENSE, attribution, NOTICE.md and links to upstream. The local macOS code is also supplied under AGPL-3.0.
 
-The prepared checkout is based on upstream `c86cc50b1b9da18cfe76aa6c46f2d4c292607b0d`, branch `macos/accurate-metal`. Its original remote is named `upstream`; no personal fork, remote push or upstream pull request is created by the packaging work.
+The port uses upstream `c3d2336b71eefb28a9cc3cb60aa4dcce0b5c775c` (Toby 2.2). The build scripts work in the original repository or in a fork.
 
 When ready to publish:
 

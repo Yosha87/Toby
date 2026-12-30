@@ -1,8 +1,8 @@
 # Complete macOS build instructions
 
 Original Toby: https://github.com/Yosha87/Toby (AGPL-3.0).
-This port starts from upstream `c86cc50b1b9da18cfe76aa6c46f2d4c292607b0d` and adds the changes listed in CHANGES.md.
-Run the following from the root of **this macOS fork**, which includes the `macos/` directory, modified `toby_uci.py` and `macos_entry.py`.
+This release uses upstream `c3d2336b71eefb28a9cc3cb60aa4dcce0b5c775c` and adds the changes listed in CHANGES.md.
+Run the following from the Toby repository root, which includes the `macos/` directory and `macos_entry.py`.
 
 ## Start on a fresh Mac — explicit consent for every installation
 
@@ -18,12 +18,12 @@ Run the following from the root of **this macOS fork**, which includes the `maco
 ## Clean build
 
 ```bash
-git clone --branch macos/accurate-metal https://github.com/roleise/Toby.git Toby-macos
+git clone https://github.com/Yosha87/Toby.git Toby-macos
 cd Toby-macos
 bash macos/build.sh
 ```
 
-Alternatively extract a source ZIP of this branch and run the same Bash command in its root. The current published binary installer already bundles runtime dependencies and needs none of these developer tools.
+Alternatively extract a source ZIP of this branch and run the same Bash command in its root. The macOS binary installer already bundles runtime dependencies and needs none of these developer tools.
 
 Read-only inspection, without installing anything:
 
@@ -38,7 +38,7 @@ Advanced users with Python 3.12+ may invoke `python3.12 macos/scripts/build.py` 
 The build script performs these steps:
 
 1. Verifies the small network/calibration files against the hashes listed in `HASHES`.
-2. If `nets/toby2_b.pt` is absent, downloads the official Toby 2.0 Linux-light archive named in `https://toby.tribychess.org/toby_manifest.json`, checks its archive SHA-256, extracts only B, and checks B's published SHA-256.
+2. If `nets/toby2_b.pt` is absent, downloads the official Toby 2.2 Linux-light archive named in `https://toby.tribychess.org/toby_manifest.json`, checks its archive SHA-256, extracts only B, and checks B's published SHA-256.
 3. If BT3 is absent, downloads it from `https://storage.lczero.org/files/networks-contrib/BT3-768x15x24h-swa-2790000.pb.gz` and checks its SHA-256. If direct storage access is refused, it downloads and verifies the official Toby Linux-full archive from the same manifest and extracts only BT3. This fallback downloads approximately 3.7 GB; supplying verified existing assets avoids it.
 4. With separate confirmations, installs portable CPython 3.12.15 under `.build/macos/python`, creates a venv, and proposes each missing exact version in `macos/requirements-lock.txt` (including PyTorch 2.7.1, NumPy 2.2.6, chess 1.11.2 and PyInstaller 6.22.3).
 5. After consent, downloads Lc0 tag `v0.32.1`, builds its unmodified source with Metal enabled and CUDA/BLAS/ONNX/ISPC/tests disabled, then ad-hoc signs it. Abseil is fetched separately after consent and checked against its upstream hash-pinned wrap file. Meson runs with `--wrap-mode=nodownload`, so it cannot install hidden build dependencies.
@@ -51,8 +51,8 @@ Outputs:
 
 ```text
 dist/macos/Toby Chess/                         portable directory
-dist/macos/Toby-2.0-macOS-Accurate-arm64.zip
-dist/macos/Toby-2.0-macOS-Accurate-arm64.pkg
+dist/macos/Toby-2.2-macOS-Accurate-arm64.zip
+dist/macos/Toby-2.2-macOS-Accurate-arm64.pkg
 dist/macos/SHA256SUMS.txt
 ```
 
@@ -96,21 +96,29 @@ Use the build venv, which contains python-chess:
 .build/macos/venv/bin/python -B macos/scripts/test_runtime.py
 ```
 
-When using `--python`, substitute that venv's Python. Tests copy the package to a directory with spaces and deny the subprocess access to Homebrew, `.build`, the source network directory and the original binary directory. They verify real Metal execution, Accurate head-on Classical analysis, the original self-check, Rapid/Blitz head-off rules, Standard/CPU switching, launchers and explicit fallback when Lc0 is missing.
-Results are written to `.validation/reports/frozen-accurate.json`; UCI logs are under `.validation/logs/`.
+When using `--python`, substitute that venv's Python. Tests copy the package to a directory with spaces and deny the subprocess access to Homebrew, `.build`, the source network directory and the original binary directory. They verify real Metal execution, Accurate Classical analysis at 2399 and 2400 for both colors, the original self-check, Rapid/Blitz/Bullet head-off rules, Standard/CPU switching, launchers and explicit fallback when Lc0 is missing.
+Results are written to `.validation/bundle/reports/frozen-accurate.json`; UCI logs are under `.validation/bundle/logs/`.
 
 To include the new report in the distributable without recompiling the engine:
 
 ```bash
-cp .validation/reports/frozen-accurate.json macos/reports/frozen-accurate.json
+cp .validation/bundle/reports/frozen-accurate.json macos/reports/frozen-accurate.json
 python3.12 macos/scripts/build.py --package-only
 ```
+
+To verify both finished artifacts, use the same build Python:
+
+```bash
+.build/macos/venv/bin/python -B macos/scripts/test_packages.py
+```
+
+This checks both SHA-256 sums, the ZIP CRC, the installer metadata and the contents of both extracted packages against the build directory. It runs the isolated runtime suite for each package. Reports are written to `.validation/zip/`, `.validation/pkg/` and `.validation/installer-verification.json`.
 
 Inspect the installer without installing it:
 
 ```bash
-pkgutil --payload-files dist/macos/Toby-2.0-macOS-Accurate-arm64.pkg
-pkgutil --expand-full dist/macos/Toby-2.0-macOS-Accurate-arm64.pkg .build/installer-inspection
+pkgutil --payload-files dist/macos/Toby-2.2-macOS-Accurate-arm64.pkg
+pkgutil --expand-full dist/macos/Toby-2.2-macOS-Accurate-arm64.pkg .build/installer-inspection
 (cd dist/macos && shasum -a 256 -c SHA256SUMS.txt)
 ```
 
@@ -128,7 +136,7 @@ Never commit signing certificates, passwords, API keys or keychain profiles. The
 
 The Git checkout excludes `.build`, `dist`, B and BT3. Publish the PKG/ZIP as GitHub **release assets**, not ordinary Git blobs. Keep the original AGPL license, attribution, link to upstream, changed source, dependencies' notices and the complete corresponding source accessible. See FORK.md.
 
-Before publishing, run `python3 macos/scripts/check_portable_paths.py` to check all Git-publishable text files. System-defined executable/install paths are allowed; developer-machine paths are not.
+Before publishing, run `python3 macos/scripts/check_portable_paths.py` to check all Git-publishable text files. The check permits the training provenance recorded in the upstream CUDA recipe and flags developer-specific paths used by the build.
 
 ## Location independence
 
@@ -136,7 +144,7 @@ The repository root is derived from the build script location, not the current d
 
 ## Platform-specific source runs
 
-The upstream root nets/toby2_accurate.json remains the CUDA product. macOS source runs should use macos_entry.py, which selects the separate configs in macos/nets. Their relative network references resolve to the checkout's nets directory. The frozen macOS bundle places rebased Metal configs directly beside its networks and pins the exact bundled Lc0 binary hash.
+The upstream root nets/toby2_accurate.json remains the CUDA product. macOS source runs should use macos_entry.py, which selects the separate configs in macos/nets. Their relative network references resolve to the checkout's nets directory. The frozen macOS bundle places both rebased macOS configs directly beside its networks and pins the exact bundled Lc0 binary hash.
 
 After the build has fetched assets and built Lc0, an optional source-mode launch from the repository root is:
 
