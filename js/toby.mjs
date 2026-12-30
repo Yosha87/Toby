@@ -310,7 +310,7 @@ export function coupsEnfants(legal, logp, extra = [], masse = 0.99, kmin = 3) {
   return res;
 }
 const GROUPE = { classical: 'classical', rapid: 'rapid_blitz', blitz: 'rapid_blitz' };
-function y60(c, v, Ee, Eo, r) {   // c = (W, D, L) for the side to move at the root, v = value of the move (cp, from the mover's point of view), Ee = Elo of the child
+function y60(c, v, Ee, Eo, r, echelle = 1) {   // c = (W, D, L) for the side to move at the root, v = value of the move (cp, from the mover's point of view), Ee = Elo of the child; echelle: 1, or r.deepened_scale for a deepened move's view
   const [W, D, L] = c;
   let e = scoreAttendu(Ee, -v), s;
   if (r.form === 'sf_blend') s = 1 - e;
@@ -323,7 +323,7 @@ function y60(c, v, Ee, Eo, r) {   // c = (W, D, L) for the side to move at the r
   const S = [s - d / 2, d, 1 - s - d / 2];
   const ecart = Math.abs(100 * (W + D / 2) - 100 * (S[0] + S[1] / 2));
   const z = (ecart - r.g0) / r.tau;
-  const t = z > -700 ? 1 / (1 + Math.exp(-z)) : 0;
+  const t = echelle * (z > -700 ? 1 / (1 + Math.exp(-z)) : 0);
   const lg = [W, D, L].map((a, i) => (1 - t) * Math.log(Math.max(a, 1e-9)) + t * Math.log(Math.max(S[i], 1e-9)));
   const m = Math.max(...lg), x = lg.map(a => Math.exp(a - m)), tot = x.reduce((a, b) => a + b, 0);
   return x.map(a => a / tot);
@@ -331,18 +331,23 @@ function y60(c, v, Ee, Eo, r) {   // c = (W, D, L) for the side to move at the r
 /** W/D/L (win, draw, loss for the side to move) after move u: network B on the child position, values masked, Elos swapped,
     then the time control's wdl_correction using the move's Stockfish value. */
 export async function wdlEnfant(toby, fen, coups, u, E, Eo, cadence = 'classical', lieu = 'otb', valeur) {
+  const brut = await wdlEnfantBrut(toby, fen, coups, u, E, Eo, cadence, lieu);
+  return brut.terminal ? brut.wdl : corrigerWdl(toby.config, brut.wdl, valeur, E, Eo, cadence);
+}
+/** The same before the correction: { wdl, terminal } (a terminal child: mate or draw, never corrected). */
+export async function wdlEnfantBrut(toby, fen, coups, u, E, Eo, cadence = 'classical', lieu = 'otb') {
   const { pos } = historique(fen, [...coups, u]);
-  let c;
-  if (pos.isCheckmate()) c = [1, 0, 0];
-  else if (pos.isEnd() || pos.isInsufficientMaterial()) c = [0, 1, 0];
-  else {
-    const prep = await toby.preparer(fen, [...coups, u], Eo, E, cadence, lieu);
-    const [lc, dc, wc] = (await toby.tetes(prep, null)).wdl;
-    c = [lc, dc, wc];
-    const r = (toby.config.wdl_correction || {})[GROUPE[cadence]];
-    if (r && valeur !== undefined) c = y60(c, valeur, Eo, E, r);
-  }
-  return c;
+  if (pos.isCheckmate()) return { wdl: [1, 0, 0], terminal: true };
+  if (pos.isEnd() || pos.isInsufficientMaterial()) return { wdl: [0, 1, 0], terminal: true };
+  const prep = await toby.preparer(fen, [...coups, u], Eo, E, cadence, lieu);
+  const [lc, dc, wc] = (await toby.tetes(prep, null)).wdl;
+  return { wdl: [lc, dc, wc], terminal: false };
+}
+/** toby_uci.y60_correct: the time control's wdl_correction (none: unchanged), at full scale or at the rule's deepened_scale. */
+export function corrigerWdl(config, wdl, valeur, E, Eo, cadence = 'classical', approfondi = false) {
+  const r = ((config || {}).wdl_correction || {})[GROUPE[cadence]];
+  if (!r || valeur === undefined || valeur === null) return wdl;
+  return y60(wdl, valeur, Eo, E, r, approfondi ? r.deepened_scale : 1);
 }
 /** Provisional W/D/L (win, draw, loss for the side to move) after a move, without the network: the expected score from the move's Stockfish value
     (same formula as y60, Stockfish side), the draw capped by the position's draw. Replaced later by wdlEnfant. */
@@ -381,4 +386,72 @@ export async function analyser(toby, sf, fen, coups, E, Eo, cadence = 'classical
   const d = await toby.distribution(prep, v);
   return { ...d, valeurs: v, base: base.valeurs, profondeur: base.profondeur, candidats: cands, top3, fen: fenCour,
            ms: { corps: prep.msCorps, passe1_et_corps: t1 - t0, passe2: t2 - t1, total: Date.now() - t0 } };
+}
+
+// ------------------------------------------------------------------------------------------- the position's line and Deepening (toby_uci)
+/**
+ * The engine's final answer for a position (toby_uci.evaluate_position without Deepening; T2Children.finish): analyser(), then Toby's own
+ * W/D/L for coupsEnfants(..., [its most likely move, Stockfish's best]); the position's W/D/L = sum p W / covered.
+ * options: those of analyser(), and liste(a, liste) once the moves are known, enfant(u, wdl, brut) after each, arret() to stop (-> null).
+ * -> { a (analyser's result), liste, enfants: { uci: [W, D, L] corrected, mover's view }, bruts: { uci: { wdl, terminal } },
+ *      position: [W, D, L] for the side to move }
+ */
+export async function evaluer(toby, sf, fen, coups, E, Eo, cadence = 'classical', lieu = 'otb', options = {}) {
+  const a = options.analyse || await analyser(toby, sf, fen, coups, E, Eo, cadence, lieu, options);
+  const meilleurSf = Object.keys(a.valeurs).sort((x, y) => a.valeurs[y] - a.valeurs[x])[0];
+  const liste = coupsEnfants(a.legal, a.logp, [a.coup, meilleurSf].filter(Boolean));
+  if (options.liste) options.liste(a, liste);
+  const enfants = {}, bruts = {};
+  for (const u of liste) {
+    if (options.arret && options.arret()) return null;
+    bruts[u] = await wdlEnfantBrut(toby, fen, coups, u, E, Eo, cadence, lieu);
+    enfants[u] = bruts[u].terminal ? bruts[u].wdl : corrigerWdl(toby.config, bruts[u].wdl, a.valeurs[u], E, Eo, cadence);
+    if (options.enfant) options.enfant(u, enfants[u], bruts[u]);
+  }
+  return { a, liste, enfants, bruts, position: positionDe(a.legal, a.logp, liste, enfants) };
+}
+function positionDe(legal, logp, liste, wdl) {
+  let t = 0; const acc = [0, 0, 0];
+  legal.forEach((u, i) => { if (liste.includes(u) && wdl[u]) { const p = Math.exp(logp[i]); t += p; for (let k = 0; k < 3; k++) acc[k] += p * wdl[u][k]; } });
+  return t > 0 ? acc.map(x => x / t) : [0, 1, 0];
+}
+export const POIDS_APPROFONDI = 0.55;   // nn/deepening_params.json: w (fitted on the game results)
+/** The moves Deepening revisits (toby_uci.deepen): the 3 most likely evaluated moves, plus the evaluated move with the best view (W - L) when it
+    is not among them (the first in probability order on a tie). */
+export function coupsApprofondis(ev) {
+  const p = Object.fromEntries(ev.a.legal.map((u, i) => [u, Math.exp(ev.a.logp[i])]));
+  const listes = ev.a.legal.filter(u => ev.enfants[u]).sort((x, y) => p[y] - p[x]);   // (stable: legal order on a tie, as Python's sorted)
+  if (!listes.length) return [];
+  let best = listes[0];
+  for (const u of listes) if (ev.enfants[u][0] - ev.enfants[u][2] > ev.enfants[best][0] - ev.enfants[best][2]) best = u;
+  return [...listes.slice(0, 3), ...(listes.slice(0, 3).includes(best) ? [] : [best])];
+}
+/**
+ * Deepening (toby_uci.deepen, option Deepening, on by default in analysis): each move of coupsApprofondis(ev) gets
+ * W/D/L = (1 - w) x its move view + w x the next position's own line (flipped), w = POIDS_APPROFONDI; the move view is the raw child W/D/L
+ * corrected at the rule's deepened_scale (classical; the other time controls have no correction). A game-over child, or one whose line
+ * is missing, keeps its view. The position = sum p W / covered over the evaluated moves.
+ * ev: evaluer()'s result for (fen, coups, E, Eo); ligneSuivante(u) (optional): the next position's line [W, D, L] for ITS side to move,
+ * e.g. from a cache; by default evaluer() on it (Elos swapped). -> { enfants: { uci: [W, D, L] } (the deepened ones replaced), position, approfondis }
+ */
+export async function approfondir(toby, sf, fen, coups, E, Eo, cadence = 'classical', lieu = 'otb', ev, options = {}) {
+  const w = options.poids ?? POIDS_APPROFONDI;
+  const suivante = options.ligneSuivante || (async u => {
+    const e = await evaluer(toby, sf, fen, [...coups, u], Eo, E, cadence, lieu, { arret: options.arret });
+    return e && e.position;
+  });
+  const enfants = { ...ev.enfants }, approfondis = [];
+  for (const u of coupsApprofondis(ev)) {
+    if (options.arret && options.arret()) return null;
+    const { pos } = historique(fen, [...coups, u]);
+    if (pos.isEnd() || pos.isInsufficientMaterial()) continue;   // (python-chess is_game_over: mate, stalemate, insufficient material)
+    const r = await suivante(u);
+    if (!r) continue;
+    const b = ev.bruts && ev.bruts[u];
+    const vue = b && !b.terminal ? corrigerWdl(toby.config, b.wdl, ev.a.valeurs[u], E, Eo, cadence, true) : ev.enfants[u];
+    const [Wc, Dc, Lc] = r;   // the next position's line, for its side to move: flipped
+    enfants[u] = [(1 - w) * vue[0] + w * Lc, (1 - w) * vue[1] + w * Dc, (1 - w) * vue[2] + w * Wc];
+    approfondis.push(u);
+  }
+  return { enfants, position: positionDe(ev.a.legal, ev.a.logp, ev.liste, enfants), approfondis };
 }
