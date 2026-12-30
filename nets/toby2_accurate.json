@@ -13,16 +13,16 @@
  "candidates": "Network",
  "candidate_pass": "masked",
  "candidate_procedure": [
-  "1. t = 0: B's body pass (ratings, cadence, venue; values never enter the body) in parallel with Stockfish pass 1 (MultiPV over every legal move, 150,000 nodes, 1 thread, Hash 64 MB cleared, FEN only)",
+  "1. t = 0: B's body pass (ratings, cadence, venue; values never enter the body) in parallel with Stockfish's three searches (1 thread, Hash 64 MB cleared before the first and kept until the last, FEN only, the fifty-move counter given as 0 under 40): first MultiPV over every legal move, 100,000 nodes",
   "2. as soon as the body is done: B's move head with EVERY value input masked (valued = 0 on all moves, as the masked-values training rows) -> B's top 3 (ties: the lower legal-move index first, numpy stable argsort)",
-  "3. candidates = that top 3 + Stockfish's top 2 at pass 1, legal, no duplicate, in this order (toby2.v2_candidates)",
-  "4. pass 2: MultiPV over the candidates (if >= 2), 250,000 nodes, Hash cleared; started on a second single-thread Stockfish as soon as the top 3 is known, kept only if the final candidate list equals the top 3, else recomputed (same values either way: each search starts from a cleared hash)",
-  "5. values = pass 1's, replaced by pass 2's on the candidates; B's heads on them -> distribution and W/D/L"
+  "3. second search: MultiPV 3 over all the moves, free, 200,000 nodes -> Stockfish's best 3; candidates = those, then B's top 3, no duplicate",
+  "4. third search: MultiPV over the candidates alone (if >= 2), 100,000 nodes, on the same hash",
+  "5. values = the first search's, replaced by the second's then the third's on the moves they cover; B's heads on them -> distribution and W/D/L"
  ],
  "candidates_rule": "sealed protocol 11.2 gate 9 (report v7_toby2_final_ab.md section 8: Network). The sealed scoring must replicate candidate_procedure exactly (the engine's procedure, not the dev check's)",
  "values": {
   "rule": "Stockfish values given on every position (sealed protocol 1.4), classical below 2200 included",
-  "recipe": "toby_uci.sf_v2 = toby2.Toby2Search: Stockfish 19, MultiPV over every legal move at V2_BASE = 150,000 nodes, then MultiPV over the candidates (candidate source top 3 + Stockfish's top 2, toby_uci.v2_candidates order) at V2_EXT = 250,000 nodes; 1 thread, Hash 64 MB cleared before every search, FEN only, deepest completed iteration",
+  "recipe": "Toby 2's values since 2.2 (toby2.Toby2Search, toby_uci.StockfishCalc.values_v3): Stockfish 19, the three searches of candidate_procedure (100,000 + 200,000 + 100,000 nodes), last completed depth. Before (TOBY2_VALUES=V2): MultiPV over every legal move at 150,000 nodes, then over B's top 3 + Stockfish's top 2 at 250,000 nodes, Hash cleared between",
   "stockfish": "Stockfish 19 (bench 2497913)",
   "scored_path": "analysis (no time limit: values always computed)",
   "short_time_masked_below_s": 0.6
@@ -56,7 +56,8 @@
  "head_rule": {
   "classical": "on",
   "rapid_blitz": "off",
-  "rule": "sealed protocol 6.3 (rapid / blitz default written after decisions.json); option Leela Head = On / Off forces"
+  "min_rating": 2400,
+  "rule": "sealed protocol 6.3 (rapid / blitz default written after decisions.json); option Leela Head = On / Off forces; min_rating: the mover's rating from which the head runs (below, Standard's answer)"
  },
  "leela": {
   "lc0": "v0.32.1 CUDA build",
@@ -251,6 +252,29 @@
   "rule": "p'(m) proportional to p(m) exp(-beta(E) L(m)); L = ES(E, best value) - ES(E, v(m)) from the engine's Stockfish values (CLAUDE.md ES); l0 = 0; beta(E) = monotone PCHIP through (knots_E, knots_beta), flat outside the knots, g = 1 (no phase factor); W/D/L untouched; only with values; group classical only (rapid / blitz: no penalty)",
   "report": "nn/reports/toby2_pass3_dev_fit.md (sections 6-9); protocol nn/PROTOCOL_TOBY2_PASS3_DRAFT.md sections 8-11",
   "fit": "nn/pass3/fit_penalty.py --objective ll, even dev games, candidate g = 1 (T2A)"
+ },
+ "blunder_penalty_head_off": {
+  "classical": {
+   "form": "knots",
+   "knots_E": [
+    1550.0,
+    1850.0,
+    2125.0,
+    2400.0,
+    2650.0
+   ],
+   "knots_beta": [
+    0.007242599990197978,
+    0.012731208537117605,
+    0.012731208537442229,
+    0.019700399271486174,
+    0.058733091254022776
+   ],
+   "g": 1
+  },
+  "rule": "p'(m) proportional to p(m) exp(-beta(E) L(m)); L = ES(E, best value) - ES(E, v(m)) from the engine's Stockfish values (CLAUDE.md ES); l0 = 0; beta(E) = monotone PCHIP through (knots_E, knots_beta), flat outside the knots, g = 1 (no phase factor); W/D/L untouched; only with values; group classical only (rapid / blitz: no penalty)",
+  "report": "nn/reports/toby2_pass3_dev_fit.md (sections 6-9); protocol nn/PROTOCOL_TOBY2_PASS3_DRAFT.md sections 8-11",
+  "fit": "nn/pass3/fit_penalty.py --objective ll, even dev games, candidate g = 1 (T2F)"
  },
  "wdl_correction": {
   "all": {

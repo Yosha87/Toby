@@ -26,7 +26,8 @@ moves they are likely to play, blunders included.
   chances of winning, drawing and losing, for the players' ratings and the time control.
 * **Calculation:** Stockfish 19 computes the value of each candidate move; Toby uses it to correct the network, for example to keep
   blunders as frequent as in real games.
-* **Accurate** (with an NVIDIA graphics card or an Apple Silicon Mac, classical games): a Leela search adds a second look at each move.
+* **Accurate** (with an NVIDIA graphics card or an Apple Silicon Mac): in classical games, for players rated 2400 or more, a Leela search
+  adds a second look at each move. Everywhere else it is the same as Standard.
 
 Toby is the full version of [Oracle](https://github.com/Yosha87/Oracle) (2024), the proof of concept of this approach. *Yosha Iglesias*
 
@@ -43,8 +44,15 @@ On 2,201 over-the-board classical games kept out of training, Toby 2 finds the m
 likely each move is. Each move's own evaluation comes from the network alone (Stockfish is not run move by move), and it drifted:
 the shown evaluation could overshoot, then come back when Deepening refined it. 2.2 corrects each move's evaluation towards what
 Stockfish would add, at no extra cost. On classical games 2250+ kept out of the fit, the drift fell from +1.6 to -0.4 points of
-expected score on average, and from -4.7 to -2.8 online; the predicted results got closer to the real ones. The move probabilities are
-unchanged.
+expected score on average, and from -4.7 to -2.8 online; the predicted results got closer to the real ones.
+
+Stockfish's calculation is also better used, for about the same number of nodes (400,000 per position): it looks at every move, then
+searches its best 3 moves freely, then deepens those and Toby's 3 most likely moves, and keeps its memory from one step to the next. On
+59 published tactics that Toby missed in a first test, Accurate now sees 25 instead of 5; on 426 that it found, it keeps 397 instead of
+423. The prediction of human moves does not change measurably. Accurate takes about 0.1 s more per position (NVIDIA A40).
+
+Accurate's Leela search now runs only from 2400, where it helps: over 30,061 moves of classical games, it finds 68.1 % of the moves
+played at 2400+ (Standard 68.0 %), and 70.2 % at 2600+ (Standard 69.4 %).
 
 | Package | For |
 |---|---|
@@ -100,14 +108,14 @@ Check: `uci` prints `info string toby version 2.2`, and no line says a file is m
 | `Time Control` | Classical, Rapid, Blitz or Bullet. Bullet: online play, no blunder penalty; the clocks come from `go wtime btime`. Below 10 s on the clock (without `movetime`), the network answers alone, without Stockfish values. |
 | `Base Time`, `Increment` | The game's time control in seconds (base time, increment); 0 / -1 (default): unknown, or the increment taken from the `go` command. |
 | `Temperature` | Temperature of the drawn move when Toby plays a game (hidden `Mode` = Human), in hundredths; the probabilities shown never change. -1 (default): 1.2 in Bullet, 1.0 otherwise; 0: the most likely move. |
-| `Toby 2 Product` | Standard (any computer) or Accurate (NVIDIA graphics card, classical; listed only where it can run). |
+| `Toby 2 Product` | Standard (any computer) or Accurate (NVIDIA graphics card; classical, from 2400; listed only where it can run). |
 | `Network Device` | Where the network runs: Auto (default: the product's choice), CPU or GPU. |
 | `Network Threads`, `Stockfish Threads` | Processor threads of the network and of Stockfish; 0 (default): automatic. |
 | `Move Evaluations` | Toby 2 (default): the win / draw / loss of each move, for these players; Off. |
 | `Position Evaluation` | Toby 2 (default): the position's win / draw / loss from the likely moves; Network: the network's own estimate. |
 | `Deepening` | On (default): in infinite analysis, refines the win / draw / loss of the most likely moves. |
 | `Provisional Lines` | On (default): a first answer from the network, then the full answer (not under a game clock). |
-| `Leela Head` | Accurate only: Product (default: on in classical), On or Off. |
+| `Leela Head` | Accurate only: Product (default: on in classical when the player to move is rated 2400 or more), On or Off. |
 | `Display` | ChessBase, Nibbler, Standard or Full (for interfaces built for Toby, such as Siby); detected automatically. |
 | `MultiPV`, `UCI_ShowWDL` | Number of lines shown (default 500: every listed move) and the win / draw / loss in each line. |
 

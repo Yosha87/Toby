@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """toby2.py - Toby 2's move model at engine time: network B (Leela BT4 body fine-tuned on human games, a move head and a W/D/L head)
-with Stockfish 19 values computed by Toby 1.0's recipe (MultiPV 150k nodes on every legal move, then 250k on the candidates).
+with Stockfish 19 values (since 2.2, three searches: every legal move, a free search of the best 3, a deepening: values_v3; before, Toby 1.0's
+recipe: MultiPV 150k nodes on every legal move, then 250k on the candidates).
 Part of Toby (AGPL v3, see LICENSE). Network B is a modified Leela Chess Zero BT4 network (GPL-3.0-or-later); its architecture and
 input encoding are Leela Chess Zero's (GPL v3): see NOTICE.md.
 

@@ -3078,16 +3078,17 @@ def t2_on():
     return opts["move_network"] == "Toby 2" and _T2MOD is not None and T2_WEIGHTS is not None and T2_WEIGHTS.exists()
 
 
-def t2_head_wanted():
-    """The Leela head for this search: Accurate product only; classical by the product file (on), rapid / blitz by its rule (6.3 of the
-    sealed protocol: off = B-rb, on = H-rb); option Leela Head = On / Off forces it."""
+def t2_head_wanted(E):
+    """The Leela head for this search: Accurate product only; classical by the product file (on, for a mover rated head_rule.min_rating or
+    more, E = the rating on Toby's scale: below it, it adds nothing), rapid / blitz by its rule (6.3 of the sealed protocol: off = B-rb,
+    on = H-rb); option Leela Head = On / Off forces it."""
     cfg, net = T2.get("cfg"), T2.get("net")
     if cfg is None or not cfg.get("head") or net is None or net.head is None:
         return False
     if opts["t2_head"] != "Product":
         return opts["t2_head"] == "On"
     rule = cfg["head_rule"]["classical" if opts["mode"] == "Classical" else "rapid_blitz"]
-    return rule == "on"
+    return rule == "on" and E >= cfg["head_rule"].get("min_rating", 0)
 
 
 T2_LC0_START_S = float(os.environ.get("TOBY2_LC0_START_TIMEOUT", "30" if sys.platform == "darwin" else "10"))    # lc0 start + network load, at most (then: said, head off)
@@ -3353,7 +3354,7 @@ def _search_t2(b, E, opp, t0, emit_, movetime):
         out("info string Toby 2: Stockfish not found, network alone (value inputs masked)")
         values = False
     _T2MOD._E_box = (E, Eo)
-    want_head = t2_head_wanted()
+    want_head = t2_head_wanted(E)
     pending = T2.get("probe") is not None and T2["probe"].is_alive()
     leela = None if pending else (t2_leela() if want_head else None)
     why = "the GPU / lc0 probe is still running" if pending else T2["leela_error"]
@@ -3771,7 +3772,9 @@ def _search_t2_answer(S, b, E, Eo, opp, side, src, values, leela, want_head, why
     cfg = T2.get("cfg")
     if cfg and cfg.get("blunder_penalty") and r.get("values"):   # product-file field (toby2_blunder_fix.md); absent: nothing changes
         cad = _T2MOD.TIME_CONTROL_CADENCE[mode]
-        r["logp"], beta = _T2MOD.blunder_penalty(r["logp"], r["legal"], r["values"], E, cad, cfg["blunder_penalty"])
+        # the penalty is fitted per product: without the Leela head, Accurate is Standard, penalty included (blunder_penalty_head_off)
+        spec = cfg["blunder_penalty"] if r["path"].get("head") == "on" else cfg.get("blunder_penalty_head_off", cfg["blunder_penalty"])
+        r["logp"], beta = _T2MOD.blunder_penalty(r["logp"], r["legal"], r["values"], E, cad, spec)
         r["path"]["blunder_penalty"] = f"beta {beta:.4f}" if beta > 0 else "off for this cadence / rating"
     if T2_SF_THREADS != 1:
         r["path"]["sf_threads"] = f"{T2_SF_THREADS} (NOT the values recipe: development only)"
