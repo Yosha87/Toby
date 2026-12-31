@@ -341,7 +341,7 @@ class Players:
     """The two players' past games, from the interface's files or from a typed name, read in the background and kept."""
 
     def __init__(self, say=None):
-        self.on, self.date, self._box = True, None, {}
+        self.on, self.date, self._box, self._told = True, None, {}, set()
         self.files, self.names = {True: "", False: ""}, {True: "", False: ""}
         self.say = say or (lambda text: None)   # (one line for the user)
 
@@ -425,7 +425,7 @@ class Players:
                 p = choose(found, year, fide)
                 if p:
                     b["h"] = History(p[2].split("\n"))
-                    b["word"] = f"{p[1]}, FIDE id {p[0]}, {b['h'].games} games"
+                    b["who"] = (p[1], f"FIDE id {p[0]}, {b['h'].games} games" if p[0] != "0" else f"{b['h'].games} games")   # said by _tell, with the date
                 elif not found:
                     b["word"] = "not found, Toby plays without past games"
                 else:
@@ -433,6 +433,15 @@ class Players:
                     b["word"] = f"which one? Add the year of birth or the FIDE id: {who}"
             b = self._run(("name", typed), None, work)
         return b
+
+    def _tell(self, b):
+        """One line per player and date, at the first analysis: who was found, and up to when the games count."""
+        name, what = b["who"]
+        if (name, what, self.date) not in self._told:
+            self._told.add((name, what, self.date))
+            until = "only those before {}.{:02d}.{:02d} count".format(self.date[0], self.date[1] or 1, self.date[2] or 1) if self.date \
+                else "up to today (old game? set Game Date)"
+            self.say(f"player {name}: {what}, {until}")
 
     def apply(self, board, legal, logp, timeout=10.0):
         """-> (log-probabilities, a word for the info line); unchanged when nothing applies."""
@@ -450,5 +459,7 @@ class Players:
             return logp, "no game date"
         if b is None or not b["ev"].wait(timeout) or b["h"] is None:
             return logp, "file not readable" if path else (b["word"] or "still loading")
+        if not path:
+            self._tell(b)
         lp, n = mix(legal, logp, b["h"].counts(board, first_day(date)))
         return lp, f"{n:.2f} weighted games" if n else "position not met"

@@ -123,7 +123,7 @@ Check: `uci` prints `info string toby version 2.2`, and no line says a file is m
 | `Deepening` | On (default): in infinite analysis, refines the win / draw / loss of the most likely moves. |
 | `White Player`, `Black Player` | Empty (default), or a player's name: in the opening, Toby also counts what this player already played in the same position. Past games come from [Gaby](https://gaby.tribychess.org), downloaded from toby.tribychess.org. For namesakes, add the year of birth or the FIDE id: `Novikov, Roman 2004`. Empty the box for another game. |
 | `Download All Players` | A button: every player's past games at once (467 MB), to work without internet. |
-| `Game Date` | The date of the game on the board (`2026.12.28`): only earlier games count. Empty: today. Fill it in for an old game, or Toby may already know the move played. |
+| `Game Date` | The date of the game on the board (`2026.12.28`): only earlier games count. Empty: today, fine for a new game. Fill it in for an old game: otherwise the game itself and the later ones count, and Toby may already know the move played. Toby says which date it uses in its info line. |
 | `Player History` | On (default): uses the players above, or the files given by the interface (`White History File`, `Black History File`). No effect without them. |
 | `Provisional Lines` | On (default): a first answer from the network, then the full answer (not under a game clock). |
 | `Leela Head` | Accurate only: Product (default: on in classical when the player to move is rated 2400 or more), On or Off. |
