@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Toby for Lichess",
   "short_name": "Toby",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Toby 2, the human-like chess engine, beside Stockfish on Lichess analysis boards, studies and broadcasts.",
   "homepage_url": "https://toby.tribychess.org",
   "icons": {
@@ -56,10 +56,10 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "toby@tribychess.org",
-      "strict_min_version": "128.0",
+      "strict_min_version": "140.0",
       "data_collection_permissions": {
         "required": [
-          "none"
+          "websiteContent"
         ]
       }
     }

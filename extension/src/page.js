@@ -38,11 +38,22 @@
       relay: !!(c.study && c.study.relay),
       chapterId: chapter ? chapter.id : null,
       tags,
+      roundStart: roundStart(c),
       ratings,
       speed: game.speed || null,
       orientation: typeof c.getOrientation === 'function' ? c.getOrientation() : 'white',
       ahead: ahead(c),
     };
+  }
+
+  // when the round of a broadcast starts (ms), else its tournament, else now if it is not finished: Lichess may give a broadcast game
+  // no Date tag
+  function roundStart(c) {
+    const r = c.study && c.study.relay;
+    if (!r) return null;
+    const round = r.round || {}, d = r.data && r.data.tour && r.data.tour.dates;
+    const t = round.startsAt || (Array.isArray(d) && d[0]) || (round.finishedAt ? null : Date.now());
+    return typeof t === 'number' ? t : null;
   }
 
   // the moves that follow the current position in the line shown (first child at each step), for Toby to analyse in advance

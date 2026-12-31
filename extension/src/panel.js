@@ -7,6 +7,7 @@ import { makeSan } from 'chessops/san';
 import { historique, moyenneEnfants, approfondir } from './toby.mjs';
 import { versFide, lieuDe } from './elo.mjs';
 import { playersFor } from './players.mjs';
+import { createPlayers } from './history.mjs';
 
 const api = globalThis.browser || globalThis.chrome;
 const AHEAD = 2;       // positions of the line analysed in advance, the next one included
@@ -18,7 +19,7 @@ const $ = s => document.querySelector(s);
 const el = { on: $('#on'), es: $('.es'), prog: $('.head .prog span'), elos: $('.elos'), gear: $('.gear'), settings: $('.settings'), body: $('.body'),
   msg: $('.msg'), scroll: $('.scroll'), tbody: $('tbody') };
 
-let settings = { on: true, mode: 'game', elo: 2000, tc: 'auto', lines: 3, bar: true, ahead: true, deep: true };
+let settings = { on: true, mode: 'game', elo: 2000, tc: 'auto', lines: 3, bar: true, ahead: true, deep: true, players: true };
 let state = null, engines = null, loading = null, runId = 0, busy = false, again = false;
 const inFlight = new Map();   // full analyses sent to the worker and not finished: job -> { key, s, prov, adopted }
 let product = null;   // toby2_standard.json (its wdl_correction is needed by Deepening)
@@ -50,11 +51,38 @@ function showSettings() {
   $('#bar').checked = !!settings.bar;
   $('#ahead').checked = !!settings.ahead;
   $('#deep').checked = !!settings.deep;
+  $('#players').checked = !!settings.players;
+  $('.plnote').textContent = !settings.players ? '' : usePlayers() ? playersNote() : 'not used with a fixed Elo';
+  showAllPlayers();
 }
 el.on.onchange = () => change('on', el.on.checked);
 $('#bar').onchange = e => change('bar', e.target.checked);
 $('#ahead').onchange = e => change('ahead', e.target.checked);
 $('#deep').onchange = e => change('deep', e.target.checked);
+$('#players').onchange = e => change('players', e.target.checked);
+// player history (history.mjs): only when predicting this game, not with a fixed Elo; nothing is downloaded while it is not used
+const usePlayers = () => settings.players && settings.mode !== 'fixed';
+const asked = new Map();   // questions to the extension's page: q -> { ok, ko, m }
+let askSeq = 0, allPlayers = null;
+const lookPlayers = createPlayers((name, id) => new Promise((ok, ko) => { const m = { type: 'player', q: ++askSeq, name, id: id || null }; asked.set(m.q, { ok, ko, m }); if (hostKnown) toHost(m); }), () => refresh());
+function showAllPlayers() {
+  const n = $('.plall'), a = allPlayers || { state: 'none' }, link = (act, t) => `<button type="button" class="link" data-a="${act}">${t}</button>`;
+  n.hidden = !settings.players || !allPlayers;
+  n.innerHTML = a.state === 'loading' ? `All players: ${Math.round(100 * a.got / a.total)} % · ${link('remove', 'stop')}`
+    : a.state === 'ready' ? `All players are on this computer (games up to ${esc(a.version)}) · ${link('remove', 'remove')}`
+    : a.state === 'update' ? `Newer games are available · ${link('all', 'update (467 MB)')} · ${link('remove', 'remove')}`
+    : a.state === 'error' ? `All players: ${esc(a.message)} · ${link('all', 'go on')} · ${link('remove', 'remove')}`
+    : link('all', 'Download all players (467 MB)') + ', so that they load instantly';
+}
+$('.plall').onclick = e => { const b = e.target.closest('[data-a]'); if (b) toHost({ type: 'players', do: b.dataset.a }); };
+let lastPlayers = null;
+function playersNote() {
+  const h = lastPlayers;
+  if (!h || !(h.white || h.black)) return 'no player names here';
+  if (!h.date) return 'no date for this game';
+  const one = p => (!p ? 'no name' : `${p.name}: ` + (p.state === 'ready' ? `${p.h.games} games` : p.state === 'loading' ? 'loading…' : p.state === 'unknown' ? 'not found' : 'not available'));
+  return one(h.white) + ' · ' + one(h.black);
+}
 for (const seg of document.querySelectorAll('.seg')) seg.onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   const k = seg.dataset.set;
@@ -158,6 +186,8 @@ async function connect() {
 function fromHost(m) {
   if (m.type === 'status') {
     hostKnown = true; hostCached = m.cached;
+    for (const a of asked.values()) toHost(a.m);   // (asked before the page was open, or lost with it)
+    toHost({ type: 'players', do: 'open' });
     if (m.state === 'ready') ready(m.info);
     else { loading = m.state === 'loading' ? true : null; if (loading) showLoading(false); refresh(); }
   }
@@ -167,6 +197,8 @@ function fromHost(m) {
     engines = null; loading = null;
     if (settings.on) message(`<b>Toby could not start.</b> ${esc(m.message)}`, { label: 'Try again', onClick: () => load(!hostCached) });
   }
+  else if (m.type === 'player') { const a = asked.get(m.q); asked.delete(m.q); if (a) m.error ? a.ko(new Error(m.error)) : a.ok(m.player); }
+  else if (m.type === 'players') { allPlayers = m; showAllPlayers(); }
   else if (m.type === 'restarting') { engines = null; loading = true; runId++; showLoading(false); }
   else if (m.job && jobs.has(m.job)) jobs.get(m.job)(m);
 }
@@ -289,6 +321,9 @@ function context(st, moves) {
   const pl = playersFor(st, settings, white, versFide, lieuDe);
   const s = { pos, white, rootFen: st.rootFen, moves, ...pl };
   s.key = [st.rootFen, moves.join(' '), s.E, s.Eo, s.cadence, s.venue].join('|');
+  const h = usePlayers() ? lookPlayers(st, pos) : null;
+  if (usePlayers()) lastPlayers = h;
+  if (h && h.counts) { s.counts = h.counts; s.key += '|' + JSON.stringify(h.counts); }
   return s;
 }
 function showElos(s) {
@@ -302,10 +337,10 @@ const remember = (key, v) => { memo.delete(key); memo.set(key, v); if (memo.size
 
 // ------------------------------------------------------------------------------------------------- the analysis
 function refresh() {
-  showSettings();
   runId++;
   let curKey = null;
   try { if (state) curKey = context(state, state.moves).key; } catch (e) { }
+  showSettings();
   // The analyses under way: the one of the position now on the board (analysed in advance while stepping forward) goes on and is
   // shown; the others stop at once, so that the new position does not wait for them.
   for (const [job, f] of inFlight) {
@@ -360,7 +395,7 @@ function full(s, id, show) {
         ok(!m.aborted);
       }
     });
-    toHost({ type: 'full', job, rootFen: s.rootFen, moves: s.moves, E: s.E, Eo: s.Eo, cadence: s.cadence, venue: s.venue });
+    toHost({ type: 'full', job, rootFen: s.rootFen, moves: s.moves, E: s.E, Eo: s.Eo, cadence: s.cadence, venue: s.venue, counts: s.counts || null });
   });
 }
 

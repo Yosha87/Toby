@@ -5,6 +5,7 @@ import { Chess } from 'chessops/chess';
 import { parseFen, makeFen } from 'chessops/fen';
 import { parseUci, makeSquare, opposite } from 'chessops/util';
 import { pawnAttacks } from 'chessops/attacks';
+import { mix } from './history.mjs';
 
 const ALL = (1n << 64n) - 1n;
 const NV = 4352, NF = 7;
@@ -426,7 +427,7 @@ export async function analyser(toby, sf, fen, coups, E, Eo, cadence = 'classical
   const prep = await toby.preparer(fen, coups, E, Eo, cadence, lieu, options.horloge || null);
   const masque = await toby.tetes(prep, null);
   // (provisional display, like toby_uci t2_provisional: the network alone, values masked, while Stockfish computes)
-  if (options.provisoire) options.provisoire({ legal: prep.legal, logp: masque.logp, wdl: masque.wdl });
+  if (options.provisoire) options.provisoire({ legal: prep.legal, logp: mix(prep.legal, masque.logp, options.joueur), wdl: masque.wdl });
   const base = await pBase;
   if (options.arret && options.arret()) return null;   // (stopped: Stockfish was told to stop, its values are not complete)
   const t1 = Date.now();
@@ -442,6 +443,10 @@ export async function analyser(toby, sf, fen, coups, E, Eo, cadence = 'classical
   if (cands.length >= 2) for (const [u, cp] of Object.entries(await sf.etendre(fenSf, cands, recette.approfondi, garder))) if (u in v) v[u] = cp;
   const t2 = Date.now();
   const d = await toby.distribution(prep, v);
+  if (options.joueur) {   // player history (history.mjs): { move: weighted past games of the player to move in this position }
+    d.logp = mix(prep.legal, d.logp, options.joueur);
+    d.coup = prep.legal[d.logp.indexOf(Math.max(...d.logp))];
+  }
   return { ...d, valeurs: v, base: base.valeurs, profondeur: base.profondeur, candidats: cands, top3, fen: fenCour,
            ms: { corps: prep.msCorps, passe1_et_corps: t1 - t0, passe2: t2 - t1, total: Date.now() - t0 } };
 }
