@@ -1,5 +1,5 @@
 // A stand-in for Lichess's analysis controller (site.analysis) and board, for testing the extension without lichess.org.
-// Query string: theme=dark|light, sf=on|off (Lichess's engine shown or not), kind=game|broadcast|free, tags=JSON (broadcast: the PGN tags), allowed=0|1, flip=1, ply=N, letters=1 (Lichess's "Piece notation: letter"),
+// Query string: theme=dark|light, sf=on|off (Lichess's engine shown or not), kind=game|broadcast|free, tags=JSON (broadcast: the PGN tags), allowed=0|1, flip=1, ply=N, tour=ID and chapter=ID (broadcast: the tournament and the game), letters=1 (Lichess's "Piece notation: letter"),
 import { Chess } from 'chessops/chess';
 import { parseFen, makeFen } from 'chessops/fen';
 import { parseUci } from 'chessops/util';
@@ -22,8 +22,8 @@ for (const u of LINE) {
 nodes.forEach((n, i) => { n.children = nodes[i + 1] ? [nodes[i + 1]] : []; });
 const startPly = q.has('ply') ? +q.get('ply') : nodes.length - 1;
 const study = kind === 'broadcast' ? {
-  relay: q.get('start') ? { round: q.get('start') === 'finished' ? { finishedAt: 1 } : { startsAt: +q.get('start') } } : {}, isCevalAllowed: () => true,
-  data: { chapter: { id: 'ch1', tags: q.get('tags') ? JSON.parse(q.get('tags')) : [['White', 'Player A'], ['Black', 'Player B'], ['WhiteElo', q.get('elo') || '2731'], ['BlackElo', q.get('elo') || '2690'],
+  relay: q.get('tour') ? { data: { tour: { id: q.get('tour') } }, round: {} } : q.get('start') ? { round: q.get('start') === 'finished' ? { finishedAt: 1 } : { startsAt: +q.get('start') } } : {}, isCevalAllowed: () => true,
+  data: { chapter: { id: q.get('chapter') || 'ch1', tags: q.get('tags') ? JSON.parse(q.get('tags')) : [['White', 'Player A'], ['Black', 'Player B'], ['WhiteElo', q.get('elo') || '2731'], ['BlackElo', q.get('elo') || '2690'],
     ['TimeControl', '40/5400+30:1800+30'], ['Site', 'Wijk aan Zee']] } },
 } : null;
 const ctrl = {

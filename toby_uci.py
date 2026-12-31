@@ -48,7 +48,7 @@ import toby_players  # noqa: E402
 PLAYERS = toby_players.Players(lambda text: out("info string " + text))   # option Player History: what each player already played in the position (on by default, no effect without their files or names)
 
 NAME = "Toby - The Oracle By Yosha"
-VERSION = "2.2"   # 2.2 (Yosha, 2026-12-23) = 2.1 + the C7 per-move W/D/L correction (each evaluated move's W/D/L mapped to the network's Stockfish-informed one, every time control but Bullet; replaces the classical Y60 rule), Stockfish's three searches (values_v3) and Accurate's Leela search from 2400 only (2026-12-30). 2.1 (Yosha, 2026-12-18) = 2.0 + Time Control Bullet, Rating Source Lichess Bullet, option Temperature. 2.0: "Toby 2", version 2.0 (Yosha, 2026-11-22) = internal 2.2.2: 2.2.1 (Toby 2.2 without Toby 1.0 / Maia) + the E_A display lines (the version Siby reads in toby_manifest.json and in Toby/VERSION)
+VERSION = "2.3"   # 2.3 (Yosha, 2027-01) = 2.2 + Player History (toby_players.py), more room for blunders in blitz at 2150+ (toby2.blitz_blunders), UTF-8 commands on Windows. 2.2 (Yosha, 2026-12-23) = 2.1 + the C7 per-move W/D/L correction (each evaluated move's W/D/L mapped to the network's Stockfish-informed one, every time control but Bullet; replaces the classical Y60 rule), Stockfish's three searches (values_v3) and Accurate's Leela search from 2400 only (2026-12-30). 2.1 (Yosha, 2026-12-18) = 2.0 + Time Control Bullet, Rating Source Lichess Bullet, option Temperature. 2.0: "Toby 2", version 2.0 (Yosha, 2026-11-22) = internal 2.2.2: 2.2.1 (Toby 2.2 without Toby 1.0 / Maia) + the E_A display lines (the version Siby reads in toby_manifest.json and in Toby/VERSION)
 
 if sys.platform == "darwin":
     VERSION += "-macos.2"
@@ -3528,7 +3528,7 @@ def t2_player_history(b, r):
     if not PLAYERS.on:
         return
     try:
-        lp, word = PLAYERS.apply(b, r["legal"], r["logp"])
+        lp, word = PLAYERS.apply(b, r["legal"], r["logp"], fast=opts["tc"] != "Classical")   # (a game of the same event counts more when time is short)
     except Exception as exc:  # noqa: BLE001   (Toby's own prediction still answers)
         lp, word = r["logp"], f"failed ({type(exc).__name__}: {exc})"
     r["logp"] = lp
@@ -3811,6 +3811,10 @@ def _search_t2_answer(S, b, E, Eo, opp, side, src, values, leela, want_head, why
         spec = cfg["blunder_penalty"] if r["path"].get("head") == "on" else cfg.get("blunder_penalty_head_off", cfg["blunder_penalty"])
         r["logp"], beta = _T2MOD.blunder_penalty(r["logp"], r["legal"], r["values"], E, cad, spec)
         r["path"]["blunder_penalty"] = f"beta {beta:.4f}" if beta > 0 else "off for this cadence / rating"
+    if r.get("values"):   # blitz at 2150+, from move 11: more room for the losing moves (toby2.blitz_blunders)
+        r["logp"], strength = _T2MOD.blitz_blunders(r["logp"], r["legal"], r["values"], E, _T2MOD.TIME_CONTROL_CADENCE[mode], b.fullmove_number)
+        if strength > 0:
+            r["path"]["blitz_blunders"] = f"strength {strength:.2f}"
     t2_player_history(b, r)
     if T2_SF_THREADS != 1:
         r["path"]["sf_threads"] = f"{T2_SF_THREADS} (NOT the values recipe: development only)"

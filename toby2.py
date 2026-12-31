@@ -926,6 +926,26 @@ def blunder_penalty(logp, legal, values, E, cadence, spec):
     return lq.astype(np.asarray(logp).dtype), beta
 
 
+# Blitz, 2150 and above: the network expects too few losing moves (World Blitz 2026, 262,000 moves: 3.2 % of the moves lost 20 points of expected
+# score or more, 2.2 % expected). Numbers and ramp chosen there, tested on other blitz events: nn/players/NEXT_VERSION.md (development repository).
+BLITZ_FROM, BLITZ_FULL, BLITZ_LOGP, BLITZ_LOSS, BLITZ_BIG = 2150.0, 2300.0, 0.06, 0.016, 0.242
+BLITZ_MOVE, BLITZ_CAP = 11, 40.0   # (nothing gained in the opening; the loss counted stops at 40 points, else the biggest blunders get too much)
+
+
+def blitz_blunders(logp, legal, values, E, cadence, move):
+    """log p'(m) = (1 + 0.06 s) log p(m) + s (0.016 L + 0.242 [L > 5]), L = the points of expected score the move loses (40 at most), s = 0 at 2150, 1 from 2300.
+    -> (log p', s). Moves 1-10, another cadence, a lower rating or no values: unchanged."""
+    s = min(max((E - BLITZ_FROM) / (BLITZ_FULL - BLITZ_FROM), 0.0), 1.0) if cadence == "blitz" and move >= BLITZ_MOVE else 0.0
+    if s <= 0.0 or not values:
+        return logp, 0.0
+    es = np.array([expected_score(E, values[u]) for u in legal], np.float64)
+    loss = np.minimum(es.max() - es, BLITZ_CAP)
+    lq = np.maximum(np.asarray(logp, np.float64), -12.0) * (1.0 + BLITZ_LOGP * s) + s * (BLITZ_LOSS * loss + BLITZ_BIG * (loss > 5.0))
+    lq -= lq.max()
+    lq -= math.log(np.exp(lq).sum())
+    return lq.astype(np.asarray(logp).dtype), s
+
+
 def top_moves(legal, lp, k=3):
     order = np.argsort(-lp, kind="stable")
     return [legal[i] for i in order[:k]]

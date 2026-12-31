@@ -15,7 +15,8 @@ A browser extension that adds Toby 2 (Standard) to Lichess analysis boards, stud
 - colours and controls that follow Lichess's dark or light theme (its own switch style);
 - the players' own openings: in studies and broadcasts that name them, Toby's prediction is mixed with what each player already played in the same
   position before the date of the game, or of its round when the game has none (on by default, not with a fixed Elo; past games from [Gaby](https://gaby.tribychess.org), one small file per player, or all of
-  them at once, 467 MB, so that they load instantly);
+  them at once, 467 MB, so that they load instantly). In a broadcast, a player's earlier games in the
+  same event count more (ten times in rapid and blitz); they are read from Lichess, one request at a time;
 - a settings wheel: Elo (fixed, or this game's players), time control (auto or forced), number of moves shown, the bar, the analysis
   in advance;
 - every analysis kept in memory, and the next 2 moves of the line analysed in advance once the shown position is done, so that
@@ -67,7 +68,7 @@ a broadcast with PGN tags and a flipped board. It downloads the network for real
 and that nothing shows where the engine is not allowed, and saves screenshots.
 `node test/features.mjs [outDir]` (with `TOBY_FRESH=1` for an empty profile) checks the download screens, the settings, the memory and
 the analysis in advance (stepping through positions in memory, then the right arrow held down), and Ctrl+Space.
-`node test/history.mjs`, `test/packs.mjs`, `test/updates.mjs`, `test/players.mjs`, `test/fixed_elo.mjs`, `test/all_players.mjs` and `test/firefox_players.py` check the players' past games (usage at the top of each).
+`node test/history.mjs`, `test/event.mjs`, `test/event_page.mjs`, `test/firefox_event.py`, `test/packs.mjs`, `test/updates.mjs`, `test/players.mjs`, `test/fixed_elo.mjs`, `test/all_players.mjs` and `test/firefox_players.py` check the players' past games (usage at the top of each).
 Firefox was checked the same way by hand (Firefox 162 driven by geckodriver, the add-on installed as a temporary one): download,
 analysis, bar, dark and light themes, under both COEP `require-corp` and `credentialless`.
 
@@ -86,6 +87,7 @@ largest difference between the two answers. It must run on a real machine: the t
 | `src/engine.js` | Toby's engine in a worker of its own (the network, and Stockfish in a nested worker), so the panel never freezes |
 | `src/gpu_check.mjs`, `static/gpu_check.json` | the graphics card's check at start (positions, tolerance, the processor's answer) |
 | `src/history.mjs`, `src/packs.mjs` | the players' past games: reading, counting before the game's date, mixing; downloading and keeping their files |
+| `src/event.mjs` | the players' earlier games in the broadcast shown, read from Lichess |
 | `src/players.mjs` | Elo, time control and venue from the page |
 | `src/toby.mjs`, `src/stockfish_toby.mjs`, `src/elo.mjs` | the JavaScript port of Toby 2 (`js/` of the public repository), with the Stockfish budgets of the lite version (`RECETTE`: 100,000 nodes on every move, 150,000 on a free search of the best 3, 150,000 on those and Toby's 3 most likely moves, one hash) |
 | `bench.html`, `src/bench.js`, `src/bench_worker.js` | the speed test, processor vs graphics card |

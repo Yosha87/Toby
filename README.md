@@ -38,7 +38,13 @@ On 2,201 over-the-board classical games kept out of training, Toby 2 finds the m
 
 ## Download
 
-**Toby 2, version 2.2** (December 2026; 2.1 and 2.0: December and November 2026): https://toby.tribychess.org
+**Toby 2, version 2.3** (January 2027; 2.2, 2.1 and 2.0: December and November 2026): https://toby.tribychess.org
+
+**New in 2.3:** Toby takes the players into account. With the names of the two players (or a file of their games), it knows what each one
+already played in the position before the day of the game, and its prediction follows. On the women's World Blitz 2026 (112,232 moves), it
+finds 64.1% of the moves instead of 62.7%, and 70.5% instead of 63.5% in the first ten. The games already played in the same event count
+more in rapid and blitz. Option `Player History`, on by default; without names nothing changes. In blitz from 2150 Elo, Toby also expects
+blunders as often as they really happen (it expected about a third too few of the serious ones).
 
 **New in 2.2:** steadier evaluations. The position's win / draw / loss is the mean of its moves' win / draw / loss, weighted by how
 likely each move is. Each move's own evaluation comes from the network alone (Stockfish is not run move by move), and it drifted:
@@ -98,7 +104,7 @@ Linux). Accurate needs an NVIDIA graphics card.
    exec /path/to/venv/bin/python /path/to/Toby/toby_uci.py
    ```
 
-Check: `uci` prints `info string toby version 2.2`, and no line says a file is missing.
+Check: `uci` prints `info string toby version 2.3`, and no line says a file is missing.
 
 ## Speed
 

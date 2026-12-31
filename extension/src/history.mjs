@@ -3,10 +3,11 @@
 // (gaby.tribychess.org), in small packs on toby.tribychess.org: only the packs of the two players of the board are downloaded.
 import { Chess } from 'chessops/chess';
 import { makeBoardFen } from 'chessops/fen';
-import { parseUci } from 'chessops/util';
+import { makeUci, parseUci } from 'chessops/util';
 
 export const PACKS = 'https://toby.tribychess.org/players/v1/';
 const PLIES = 40, YEARS = 10, HALF_LIFE = 548, WEIGHT = 1;
+export const EVENT = 10;   // a game of the same event (event.mjs), rapid and faster; 1 in classical
 
 /** 'Carlsen, Magnus' and 'Magnus Carlsen' -> 'carlsen magnus': accents removed, lower case, words sorted. */
 export const nameKey = name => (String(name || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().match(/[a-z0-9]+/g) || []).sort().join(' ');
@@ -41,7 +42,21 @@ function toMove(pos, u) {
   return m;
 }
 
-/** One player's games ('YYYYMMDD<TAB>w|b<TAB>e2e4 e7e5 ...' lines). `await History.read(lines)`: in slices, so that the page stays responsive. */
+/** The first moves of the line shown, as in the players' files (castling e1g1); null for a game not started from the normal position. */
+export function firstPlies(rootFen, moves) {
+  if (rootFen && !/^rnbqkbnr\/pppppppp\/8\/8\/8\/8\/PPPPPPPP\/RNBQKBNR w KQkq /.test(rootFen)) return null;
+  const p = Chess.default(), out = [];
+  for (const u of moves.slice(0, PLIES)) {
+    const m = toMove(p, u);
+    if (!m || !p.isLegal(m)) break;
+    const r = p.board.getRole(m.from) === 'king' && p.board.get(m.to);
+    out.push(r && r.color === p.turn ? makeUci({ from: m.from, to: m.to > m.from ? m.from + 2 : m.from - 2 }) : u);
+    p.play(m);
+  }
+  return out;
+}
+
+/** One player's games ('YYYYMMDD<TAB>w|b<TAB>e2e4 e7e5 ...' lines; a 4th column `e`: a game of the same event, played before this one). `await History.read(lines)`: in slices, so that the page stays responsive. */
 export class History {
   static async read(lines) {
     const h = new History(), it = h.index(lines);
@@ -49,15 +64,21 @@ export class History {
     return h;
   }
   * index(lines) {
-    const games = [];
+    let games = [];
+    const event = new Set();
     for (const l of lines) {
       const t = l.split('\t');
       if (l[0] === '#' || t.length < 3 || (t[1] !== 'w' && t[1] !== 'b')) continue;
-      const d = parseDay(t[0]);
-      if (d) games.push({ mv: t[2].split(' ').filter(Boolean).slice(0, PLIES), white: t[1] === 'w', day: lastDay(d), s: t[2] });
+      const d = parseDay(t[0]), mv = t[2].split(' ').filter(Boolean).slice(0, PLIES), e = (t[3] || '').trim() === 'e';
+      if (e) event.add(t[1] + mv.join(' '));
+      if (d || e) games.push({ mv, white: t[1] === 'w', day: e ? null : lastDay(d), s: mv.join(' ') });
     }
+    if (event.size) games = games.filter(g => g.day === null || !event.has((g.white ? 'w' : 'b') + g.s));   // (the same game may also be among the past games: counted once)
     this.games = games.length;
+    this.event = games.filter(g => g.day === null).length;
     this.pos = new Map();
+    this.same = new Map();   // colour + first moves -> days of the games that went so
+    for (const g of games) if (g.day !== null) { const k = (g.white ? 'w' : 'b') + g.s; if (!this.same.has(k)) this.same.set(k, []); this.same.get(k).push(g.day); }
     games.sort((a, b) => (a.s < b.s ? -1 : a.s > b.s ? 1 : 0));
     const stack = [Chess.default()], keys = [posKey(stack[0])], path = [];   // sorted games share their first moves: few to replay
     for (const g of games) {
@@ -78,12 +99,16 @@ export class History {
       yield;
     }
   }
-  /** { move: weighted games } for the side to move, from the games before `today` (ordinal). null: position not met. */
-  counts(pos, today) {
+  /** { move: weighted games } for the side to move, from the games before `today` (ordinal); event: weight of a game of the same event;
+   *  shown: { line: the first moves of the game on the board, n: how many are played }: the game itself may be in the files, sometimes with a
+   *  wrong date, and is never counted. null: position not met. */
+  counts(pos, today, event = EVENT, shown = null) {
     const res = {}; let some = false;
-    for (const [u, days] of Object.entries(this.pos.get(posKey(pos)) || {})) {
+    const own = shown && shown.line.length >= 10 && this.same.get((pos.turn === 'white' ? 'w' : 'b') + shown.line.join(' ')), next = own && shown.line[shown.n];
+    for (let [u, days] of Object.entries(this.pos.get(posKey(pos)) || {})) {
       let w = 0;
-      for (const d of days) if (d < today && today - d <= 365.25 * YEARS) w += 0.5 ** ((today - d) / HALF_LIFE);
+      if (own && u === next) { days = days.slice(); for (const d of own) { const i = days.indexOf(d); if (i >= 0) days.splice(i, 1); } }
+      for (const d of days) if (d === null) w += event; else if (d < today && today - d <= 365.25 * YEARS) w += 0.5 ** ((today - d) / HALF_LIFE);
       if (w > 0) { res[u] = w; some = true; }
     }
     return some ? res : null;
@@ -119,27 +144,57 @@ export function roundDay(ms) {
 }
 
 /** The two players of the board, loaded once each. load(name, FIDE id): their games (packs.mjs, in the extension's own page); onChange: called
- *  when a player has arrived. */
-export function createPlayers(load, onChange) {
-  const known = new Map();   // 'name|id' -> { state: 'loading' | 'ready' | 'unknown' | 'error', name, h }
-  function player(name, id) {
-    if (!nameKey(name)) return null;
+ *  when a player has arrived; event({ tour, game, white, fast }, FIDE id, wanted): his games of the same event (event.mjs), added when they arrive. */
+export function createPlayers(load, onChange, event = null) {
+  const known = new Map();   // 'name|id|game' -> { state: 'loading' | 'ready' | 'unknown' | 'error', name, h, event: '' | 'asking' | 'done' | 'error' }
+  const files = new Map();   // 'name|id' -> the player's past games, kept from one game to the next
+  let shown = '', line = {};   // the game on the board; its first moves
+  const keep = (m, k, v) => { m.set(k, v); if (m.size > 12) m.delete(m.keys().next().value); return v; };
+  function past(name, id) {
     const k = nameKey(name) + '|' + (id || '');
+    if (files.has(k)) return files.get(k);
+    const f = keep(files, k, load(name, id));
+    f.catch(() => files.delete(k));
+    return f;
+  }
+  function player(name, id, round) {
+    if (!nameKey(name)) return null;
+    const k = nameKey(name) + '|' + (id || '') + '|' + (round ? round.tour + round.game + round.white + round.fast : '');
     let p = known.get(k);
-    if (p && !(p.state === 'error' && Date.now() - p.at > 60000)) return p;
-    known.set(k, p = { state: 'loading', name, h: null, at: Date.now() });
-    if (known.size > 12) known.delete(known.keys().next().value);
-    load(name, id).then(async f => {
-      if (f) { p.h = await History.read(f.lines); p.state = 'ready'; } else p.state = 'unknown';
-    }).catch(() => { p.state = 'error'; }).finally(onChange);
+    if (!p || (p.state === 'error' && Date.now() - p.at > 60000)) {
+      const q = p = keep(known, k, { state: 'loading', name, h: null, at: Date.now(), event: '' });
+      q.past = past(name, id).then(async f => {
+        if (f) { q.h = await History.read(f.lines); q.state = 'ready'; } else q.state = 'unknown';
+        return f ? f.lines : [];
+      }).catch(() => { q.state = 'error'; return []; });
+      q.past.finally(onChange);
+    }
+    if (event && round && id && (p.event === '' || (p.event === 'error' && Date.now() - p.asked > 60000))) askEvent(p, id, round);
     return p;
   }
-  /** st: the page's state. -> { counts, white, black, date } for the position `pos`; null when the page gives no names (or no date). */
-  return function look(st, pos) {
+  async function askEvent(p, id, round) {
+    p.event = 'asking'; p.asked = Date.now();
+    try {
+      const e = await event(round, id, () => shown === round.game), a = await p.past;
+      if (e.length) { p.h = await History.read(a.concat(e)); if (p.state !== 'ready') p.state = 'ready'; }
+      p.event = 'done';
+      if (e.length) onChange();
+    } catch (err) {
+      p.event = err.message === 'left' ? '' : 'error';
+      if (!p.event && shown === round.game) askEvent(p, id, round);   // (a request shared with the game just left: asked again for this one)
+    }
+  }
+  /** st: the page's state; cadence: a game of the same event counts more when time is short; moves: the ones played to reach `pos`. -> { counts, white, black, date } for the position
+   *  `pos`; null when the page gives no names (or no date). */
+  return function look(st, pos, cadence = 'classical', moves = st.moves || []) {
     if (!st.tags) return null;
     const t = new Map(st.tags), date = parseDay(t.get('Date')) || parseDay(t.get('UTCDate')) || roundDay(st.roundStart);
-    const white = player(t.get('White'), t.get('WhiteFideId')), black = player(t.get('Black'), t.get('BlackFideId'));
-    const me = pos.turn === 'white' ? white : black;
-    return { white, black, date, counts: date && me && me.h ? me.h.counts(pos, firstDay(date)) : null };
+    const round = white => (st.tour && st.chapterId ? { tour: st.tour, game: st.chapterId, white, fast: cadence !== 'classical' } : null);
+    shown = st.chapterId || '';
+    const white = player(t.get('White'), t.get('WhiteFideId'), round(true)), black = player(t.get('Black'), t.get('BlackFideId'), round(false));
+    const me = pos.turn === 'white' ? white : black, all = (st.moves || []).concat(st.ahead || []), k = all.join(' ');
+    if (k !== line.k) line = { k, line: firstPlies(st.rootFen, all) };
+    const mine = line.line && moves.every((u, i) => u === all[i]) ? { line: line.line, n: moves.length } : null;
+    return { white, black, date, counts: date && me && me.h ? me.h.counts(pos, firstDay(date), cadence === 'classical' ? 1 : EVENT, mine) : null };
   };
 }

@@ -11,14 +11,16 @@ Two ways to say who plays:
 File: UTF-8, one game per line, `YYYYMMDD<TAB>w|b<TAB>e2e4 e7e5 ...`
   - the game's date; unknown day or month: 00 (20190000, 20190500); a game without a year is ignored;
   - the colour the player had in it;
-  - its first moves in UCI coordinates from the normal starting position (castling e1g1); more than PLIES half-moves are not read.
+  - its first moves in UCI coordinates from the normal starting position (castling e1g1); more than PLIES half-moves are not read;
+  - optionally a fourth column, `e`: a game of the same event, played before the one on the board (an earlier round, even on the same day).
 Lines starting with # are comments.
 
 Rules:
   - only games played before the day of the game on the board. A game dated by its year (or month) alone counts from the next year (month);
   - only the YEARS years before that day, each game counting half as much every HALF_LIFE days;
   - p = (n(move) + WEIGHT * p_Toby) / (n + WEIGHT), n being the weighted games in which the player had this position with this colour.
-    Unknown position, no file or no date: Toby's own prediction, unchanged.
+    Unknown position, no file or no date: Toby's own prediction, unchanged;
+  - a game of the same event (`e`) counts whatever its date, EVENT times in rapid, blitz and bullet, once in classical.
 Measured on the World Rapid Championships 2026: see nn/tactics/RESULTS.md in the development repository."""
 import calendar
 import datetime
@@ -40,6 +42,7 @@ PLIES = 40
 YEARS = 10
 HALF_LIFE = 548.0   # days (18 months)
 WEIGHT = 1.0
+EVENT = 10.0   # a game of the same event, rapid and faster
 MAX_LINES = 60000
 PACKS = os.environ.get("TOBY_PLAYERS_URL", "https://toby.tribychess.org/players/v1/")
 LOOK = 7 * 86400   # seconds before the site is asked again whether newer games are there
@@ -76,20 +79,24 @@ def key(board):
 
 
 class History:
-    """One player's games: {(colour, position): {move: [last possible day of each game]}}."""
+    """One player's games: {(colour, position): {move: [last possible day of each game; None = a game of the same event]}}."""
 
     def __init__(self, lines):
-        games = []
+        games, event = [], set()
         for n, l in enumerate(lines):
             if n >= MAX_LINES:
                 break
             t = l.rstrip("\r\n").split("\t")
             if l.startswith("#") or len(t) < 3 or t[1] not in ("w", "b"):
                 continue
-            d = parse_day(t[0])
-            if d:
-                games.append((t[2].split()[:PLIES], t[1] == "w", last_day(d)))
-        self.games = len(games)
+            d, mv, e = parse_day(t[0]), t[2].split()[:PLIES], len(t) > 3 and t[3].strip() == "e"
+            if e:
+                event.add((tuple(mv), t[1] == "w"))
+            if d or e:
+                games.append((mv, t[1] == "w", None if e else last_day(d)))
+        if event:   # (the same game may also be among the past games: counted once)
+            games = [g for g in games if g[2] is None or (tuple(g[0]), g[1]) not in event]
+        self.games, self.event = len(games), sum(g[2] is None for g in games)
         self.pos = {}
         games.sort(key=lambda g: g[0])
         board, path, keys = chess.Board(), [], [key(chess.Board())]   # sorted games share their first moves: few moves to replay
@@ -111,11 +118,12 @@ class History:
             for i in range(0 if white else 1, len(path), 2):
                 self.pos.setdefault((white, keys[i]), {}).setdefault(path[i], []).append(day)
 
-    def counts(self, board, today):
-        """{move: weighted games} for the side to move, from the games before `today` (ordinal of the first possible day)."""
+    def counts(self, board, today, event=EVENT):
+        """{move: weighted games} for the side to move, from the games before `today` (ordinal of the first possible day); event: weight of a
+        game of the same event."""
         res = {}
         for u, days in self.pos.get((board.turn, key(board)), {}).items():
-            w = sum(0.5 ** ((today - d) / HALF_LIFE) for d in days if d < today and today - d <= 365.25 * YEARS)
+            w = sum(event if d is None else 0.5 ** ((today - d) / HALF_LIFE) for d in days if d is None or (d < today and today - d <= 365.25 * YEARS))
             if w > 0:
                 res[u] = w
         return res
@@ -443,8 +451,8 @@ class Players:
                 else "up to today (old game? set Game Date)"
             self.say(f"player {name}: {what}, {until}")
 
-    def apply(self, board, legal, logp, timeout=10.0):
-        """-> (log-probabilities, a word for the info line); unchanged when nothing applies."""
+    def apply(self, board, legal, logp, timeout=10.0, fast=False):
+        """fast: rapid, blitz or bullet. -> (log-probabilities, a word for the info line); unchanged when nothing applies."""
         if not self.on or not (any(self.files.values()) or any(self.names.values())):   # nobody given: exactly Toby without this option
             return logp, None
         path, typed = self.files[board.turn], self.names[board.turn]
@@ -461,5 +469,5 @@ class Players:
             return logp, "file not readable" if path else (b["word"] or "still loading")
         if not path:
             self._tell(b)
-        lp, n = mix(legal, logp, b["h"].counts(board, first_day(date)))
+        lp, n = mix(legal, logp, b["h"].counts(board, first_day(date), EVENT if fast else 1.0))
         return lp, f"{n:.2f} weighted games" if n else "position not met"

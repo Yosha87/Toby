@@ -187,6 +187,8 @@ main.analyse > .toby-ext-gauge.provisional { opacity: .8; }`;
   }
 
   // ---------------------------------------------------------------------------------------------- messages
+  // the only kinds of address the panel may ask to Lichess
+  const ASK = /^\/(broadcast\/\w{8}\/players\/\d{1,10}|api\/broadcast\/\w{8}|api\/study\/\w{8}\/\w{8}\.pgn\?clocks=false&comments=false&variations=false)$/;
   window.addEventListener('message', e => {
     const d = e.data;
     if (!d || typeof d !== 'object') return;
@@ -198,6 +200,10 @@ main.analyse > .toby-ext-gauge.provisional { opacity: .8; }`;
     if (frame && e.source === frame.contentWindow && e.origin === panelOrigin) {
       if (d.toby === 'ready') { ready = true; sendTheme(true); send({ toby: 'state', state }); }
       else if (d.toby === 'height' && typeof d.h === 'number') { height = Math.max(40, Math.min(400, Math.round(d.h))); frame.style.height = height + 'px'; }
+      else if (d.toby === 'lichess' && typeof d.path === 'string' && ASK.test(d.path)) {   // (a player's games in this broadcast: src/event.mjs)
+        const back = m => send({ toby: 'lichess', q: d.q, ...m });
+        fetch(location.origin + d.path, { headers: { Accept: '*/*' } }).then(r => (r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status)))).then(text => back({ text }), e => back({ error: String(e.message || e) }));
+      }
       else if (d.toby === 'play' && typeof d.uci === 'string') window.postMessage({ tobyExt: 'play', uci: d.uci, fen: d.fen }, location.origin);
       else if (d.toby === 'gauge') {
         if (d.stale) barData.stale = true;

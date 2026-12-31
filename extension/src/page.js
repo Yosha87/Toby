@@ -39,6 +39,7 @@
       chapterId: chapter ? chapter.id : null,
       tags,
       roundStart: roundStart(c),
+      tour: tour(c),
       ratings,
       speed: game.speed || null,
       orientation: typeof c.getOrientation === 'function' ? c.getOrientation() : 'white',
@@ -54,6 +55,12 @@
     const round = r.round || {}, d = r.data && r.data.tour && r.data.tour.dates;
     const t = round.startsAt || (Array.isArray(d) && d[0]) || (round.finishedAt ? null : Date.now());
     return typeof t === 'number' ? t : null;
+  }
+
+  // the broadcast (tournament) of the game shown: its players' earlier rounds are asked to Lichess (src/event.mjs)
+  function tour(c) {
+    const r = c.study && c.study.relay, t = r && r.data && r.data.tour;
+    return t && typeof t.id === 'string' ? t.id : null;
   }
 
   // the moves that follow the current position in the line shown (first child at each step), for Toby to analyse in advance

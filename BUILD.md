@@ -1,6 +1,6 @@
-# Building Toby 2.2
+# Building Toby 2.3
 
-How the four Toby 2.2 release packages are built from this source. The packages: Toby-light and Toby-full for Windows, Toby-linux-light and
+How the four Toby 2.3 release packages are built from this source. The packages: Toby-light and Toby-full for Windows, Toby-linux-light and
 Toby-linux-full.
 
 ## Inputs
@@ -81,7 +81,7 @@ The script downloads these, checks every sha256, reads the six Toby 2 files from
 ## Checking a build
 
 **What a build should give:**
-- `uci` prints `info string toby version 2.2`;
+- `uci` prints `info string toby version 2.3`;
 - `isready` answers `readyok`;
 - a `go movetime 5000` from any position ends with a legal `bestmove`.
 

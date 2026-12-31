@@ -216,6 +216,14 @@ function penaliser(logp, legal, valeurs, E, spec) {
   return { logp: logSoftmax(lq), beta: b };
 }
 
+// Blitz, 2150 and above, from move 11: more room for the losing moves (toby2.blitz_blunders, same numbers)
+export function gaffesBlitz(logp, legal, valeurs, E, cadence, coup) {
+  const s = cadence === 'blitz' && coup >= 11 ? Math.min(Math.max((E - 2150) / 150, 0), 1) : 0;
+  if (s <= 0 || !valeurs) return logp;
+  const es = legal.map(u => 100 * scoreAttendu(E, valeurs[u])), mx = Math.max(...es);
+  return logSoftmax(logp.map((l, i) => Math.max(l, -12) * (1 + 0.06 * s) + s * (0.016 * Math.min(mx - es[i], 40) + 0.242 * (mx - es[i] > 5 ? 1 : 0))));
+}
+
 const logSoftmax = a => { const m = Math.max(...a); const s = Math.log(a.reduce((t, x) => t + Math.exp(x - m), 0)); return a.map(x => x - m - s); };
 const softmax = a => logSoftmax(a).map(Math.exp);
 export const top = (legal, logp, k = 3) => legal.map((u, i) => [u, logp[i], i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).slice(0, k).map(x => x[0]);
@@ -286,11 +294,12 @@ export async function creerToby(ort, corps, tetes, config, options = {}, options
     return { logp: logSoftmax(Array.from(o.logits.data)), wdl: softmax(Array.from(o.wdl.data)) };
   }
 
-  /** Final distribution: blunder penalty (classical), most likely move. */
+  /** Final distribution: blunder penalty (classical), room for blunders (blitz), most likely move. */
   async function distribution(prep, valeurs) {
     const r = await tetes_(prep, valeurs);
     const spec = prep.cadence === 'classical' ? config.blunder_penalty?.classical : null;
     const pen = penaliser(r.logp, prep.legal, valeurs, prep.E, spec);
+    pen.logp = gaffesBlitz(pen.logp, prep.legal, valeurs, prep.E, prep.cadence, prep.fen.fullmoves);
     const i = pen.logp.indexOf(Math.max(...pen.logp));
     return { legal: prep.legal, logp_tete: r.logp, logp: pen.logp, wdl: r.wdl, beta: pen.beta, coup: prep.legal[i] };
   }
