@@ -64,9 +64,12 @@ played at 2400+ (Standard 68.0 %), and 70.2 % at 2600+ (Standard 69.4 %).
 Unzip, then add `Toby/toby.exe` (Linux: `Toby/toby`) as a UCI engine. With Siby: Tools > Add an engine > Toby. Checksums:
 [toby_manifest.json](https://toby.tribychess.org/toby_manifest.json).
 
-**macOS** (Apple Silicon, macOS 14 or newer): a port by Robert Leisenz, Standard and Accurate on Apple Metal. Installer, build and
-tests: [macos/](macos/README.md); ready-made packages: [his release](https://github.com/roleise/Toby/releases/tag/v2.0-macos.2) (the
-installer is not notarized by Apple). It was tested on Robert's Mac, not on ours.
+**macOS (Apple Silicon, macOS 14 or later)**
+
+Robert Leisenz's macOS port supports Standard and Accurate on Apple Metal.
+Download the portable ZIP or PKG installer from [Toby v2.2-macos.2](https://github.com/roleise/Toby/releases/tag/v2.2-macos.2).
+For build instructions and engine setup, see the [macOS guide](https://github.com/roleise/Toby/blob/v2.2-macos.2/macos/README.md).
+The installer is unsigned and not notarized by Apple.
 
 **In the browser**: a JavaScript port of Toby 2 Standard, used by the Lab of [yoshacademie.fr](https://yoshacademie.fr). Sources,
 network files and fidelity checks: [js/](js/README.md).
@@ -129,7 +132,7 @@ Check: `uci` prints `info string toby version 2.2`, and no line says a file is m
   predict too many draws. Toby's Stockfish budget can miss a very deep win or a fortress.
 * Blunders: in classical, Toby 2 blunders a little less than real players below about 2100, and the correction is slightly too strong
   between 2100 and 2600.
-* Accurate needs an NVIDIA graphics card. On Linux it runs on RTX 30xx / 40xx, A40, A5000 and L4 cards; on other cards Toby says so and uses
+* On Windows and Linux, Accurate needs an NVIDIA graphics card. On Linux it runs on RTX 30xx / 40xx, A40, A5000 and L4 cards; on other cards Toby says so and uses
   Standard.
 * Lichess and Chess.com ratings are converted to FIDE with public tables.
 * The level estimate of a game review is a fun tool: with the players' ratings it mostly reflects them; without, one game cannot tell

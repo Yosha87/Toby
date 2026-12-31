@@ -20,7 +20,9 @@ REPO = Path(__file__).resolve().parents[2]
 WORK = REPO / '.build/macos'
 OUT = REPO / 'dist/macos'
 BUNDLE = OUT / 'Toby Chess'
-VERSION = '2.0-macos.2'
+UPSTREAM_VERSION = '2.2'
+VERSION = f'{UPSTREAM_VERSION}-macos.2'
+ARTIFACT = f'Toby-{UPSTREAM_VERSION}-macOS-Accurate-arm64'
 CONSENT = dependencies.Consent()
 BT3 = 'BT3-768x15x24h-swa-2790000.pb.gz'
 HASHES = {'toby2_b.pt':'3219cfc6f01bcd218441f67466475f27b05174fd462c40c8a4053d9753a1b281',
@@ -50,7 +52,7 @@ def assets(folder):
             if not (nets/name).exists() and (folder/name).is_file(): shutil.copy2(folder/name,nets/name)
     if not (nets/'toby2_b.pt').exists():
         m=WORK/'downloads/toby_manifest.json';download('https://toby.tribychess.org/toby_manifest.json',m)
-        manifest=json.loads(m.read_text());assert manifest['version']=='2.0'
+        manifest=json.loads(m.read_text());assert manifest['version']==UPSTREAM_VERSION
         item=manifest['linux']['light'];archive=WORK/'downloads'/item['fichier']
         if not archive.exists():download('https://toby.tribychess.org/'+item['fichier'],archive)
         assert sha(archive)==item['sha256']
@@ -63,7 +65,7 @@ def assets(folder):
         except (urllib.error.HTTPError,urllib.error.URLError):
             # Some networks/servers reject direct storage downloads. Use the official full package.
             m=WORK/'downloads/toby_manifest.json';download('https://toby.tribychess.org/toby_manifest.json',m)
-            manifest=json.loads(m.read_text());assert manifest['version']=='2.0'
+            manifest=json.loads(m.read_text());assert manifest['version']==UPSTREAM_VERSION
             item=manifest['linux']['full'];archive=WORK/'downloads'/item['fichier']
             if not archive.exists():download('https://toby.tribychess.org/'+item['fichier'],archive)
             assert sha(archive)==item['sha256']
@@ -133,9 +135,14 @@ def freeze(args):
     for folder in ['nets','nn','nibbler_scripts']:shutil.copytree(REPO/folder,BUNDLE/folder)
     for folder,exe in [('lc0',leela),('stockfish',sf)]:
         (BUNDLE/folder).mkdir();shutil.copy2(exe,BUNDLE/folder/folder)
-    cfg=BUNDLE/'nets/toby2_accurate.json';data=json.loads((REPO/'macos/nets/toby2_accurate.json').read_text())
-    for key in ('network','head'):data[key]['file']=Path(data[key]['file']).name
-    data['leela']['lc0_sha256']['macos']=sha(BUNDLE/'lc0/lc0');cfg.write_text(json.dumps(data,indent=1)+'\n')
+    for name in ('toby2_standard.json', 'toby2_accurate.json'):
+        data = json.loads((REPO / 'macos/nets' / name).read_text())
+        for key in ('network', 'head'):
+            if data.get(key):
+                data[key]['file'] = Path(data[key]['file']).name
+        if data.get('leela'):
+            data['leela']['lc0_sha256']['macos'] = sha(BUNDLE / 'lc0/lc0')
+        (BUNDLE / 'nets' / name).write_text(json.dumps(data, indent=1) + '\n')
     launchers={'toby-metal':['TOBY2_DEVICE=Metal'],'toby-cpu':['TOBY2_DEVICE=CPU'],'toby-human':['TOBY_HUMAN=1'],
                'toby-nibbler':['TOBY_DEFAULT_DISPLAY=Nibbler'],'toby-accurate':['TOBY2_PRODUCT=Accurate','TOBY2_DEVICE=Metal'],
                'toby-accurate-human':['TOBY2_PRODUCT=Accurate','TOBY2_DEVICE=Metal','TOBY_HUMAN=1'],
@@ -177,14 +184,14 @@ def package():
               'installer_location':'/Applications/Toby Chess','notarized':False,
               'assets':{name:sha(BUNDLE/'nets'/name) for name in HASHES},'lc0_sha256':sha(BUNDLE/'lc0/lc0')}
     (BUNDLE/'BUILD-MANIFEST.json').write_text(json.dumps(manifest,indent=2)+'\n')
-    archive=OUT/'Toby-2.0-macOS-Accurate-arm64.zip'
+    archive=OUT / (ARTIFACT + '.zip')
     run(['/usr/bin/ditto','-c','-k','--keepParent',BUNDLE,archive])
     payload=WORK/'installer-payload'
     if payload.exists():shutil.rmtree(payload)
     payload.mkdir();shutil.copytree(BUNDLE,payload/'Toby Chess',symlinks=True)
-    pkg=OUT/'Toby-2.0-macOS-Accurate-arm64.pkg'
+    pkg=OUT / (ARTIFACT + '.pkg')
     run(['/usr/bin/pkgbuild','--root',payload,'--install-location','/Applications','--identifier','org.local.tobychess.macos',
-         '--version','2.0.2','--ownership','recommended',pkg])
+         '--version',VERSION.replace('-macos.', '.'),'--ownership','recommended',pkg])
     (OUT/'SHA256SUMS.txt').write_text(''.join(sha(p)+'  '+p.name+'\n' for p in (archive,pkg)))
     print('Built ZIP and installer:',OUT,flush=True)
 

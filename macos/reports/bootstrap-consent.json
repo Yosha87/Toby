@@ -4,6 +4,6 @@
   "failures": 0,
   "errors": 0,
   "skipped": 0,
-  "seconds": 1.3368867079989286,
+  "seconds": 1.2261414999957196,
   "scope": "Consent/command-order regression tests with mocked installers/network; shell negative cases use an isolated checkout. No system packages installed."
 }

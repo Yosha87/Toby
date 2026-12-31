@@ -6,15 +6,15 @@ import platform
 import re
 import shutil
 import subprocess
-import sys
 import time
 import tempfile
 from pathlib import Path
 import chess
 import chess.engine
+from build import VERSION
 
 REPO = Path(__file__).resolve().parents[2]
-ROOT = REPO / '.validation'
+ROOT = REPO / '.validation' / os.environ.get('TOBY_TEST_RUN', 'bundle')
 ROOT.mkdir(exist_ok=True)
 for name in ('reports', 'logs'):
     (ROOT / name).mkdir(exist_ok=True)
@@ -42,7 +42,7 @@ class Capture(logging.Handler):
 logger = logging.getLogger('chess.engine')
 logger.setLevel(logging.DEBUG)
 logger.addHandler(Capture())
-report = {'version': '2.0-macos.2', 'macos': platform.mac_ver()[0], 'architecture': platform.machine(),
+report = {'version': VERSION, 'macos': platform.mac_ver()[0], 'architecture': platform.machine(),
           'upstream': {'commit': (REPO / 'macos/UPSTREAM_COMMIT').read_text().strip(), 'repository': 'https://github.com/Yosha87/Toby'}, 'strict_foreign_environment': True, 'readonly_payload': True, 'network_disabled': True, 'fresh_home': True, 'denied_path_roles': ['developer-home', 'build-environment', 'source-network-directory', 'original-runtime-directory'] + (['package-manager-prefix'] if brew else []), 'tests': []}
 
 def open_engine(name, extra_env=None):
@@ -64,60 +64,76 @@ def no_errors():
 e = open_engine('toby-accurate')
 try:
     assert 'Accurate' in e.options['Toby 2 Product'].var
+    assert 'Bullet' in e.options['Time Control'].var
+    assert 'Lichess Bullet' in e.options['Rating Source'].var
+    assert 'Temperature' in e.options
+    assert any('info string toby version ' + VERSION in m for m in messages)
     begin = time.monotonic()
     e.ping()
     ready_seconds = time.monotonic() - begin
     assert any('self-check passed' in m for m in messages)
-    assert any('to by' not in m and 'lc0 started' in m and '(metal,' in m for m in messages)
+    assert any('lc0 started' in m and '(metal,' in m for m in messages)
     report['accurate_ready_seconds'] = ready_seconds
-    boards = [chess.Board(), chess.Board('r1b1k2r/p3ppbp/2pp2pn/4P2q/8/1N3N2/PPP2PPP/R1BQR1K1 b kq - 0 1')]
-    for board in boards:
+    start = chess.Board()
+    black = chess.Board('r1b1k2r/p3ppbp/2pp2pn/4P2q/8/1N3N2/PPP2PPP/R1BQR1K1 b kq - 0 1')
+    cases = [
+        (start, 'Classical', 2399, 2600, 'off'),
+        (start, 'Classical', 2400, 1900, 'on'),
+        (black, 'Classical', 2600, 2399, 'off'),
+        (black, 'Classical', 1900, 2400, 'on'),
+        (start, 'Rapid', 2600, 2600, 'off'),
+        (start, 'Blitz', 2600, 2600, 'off'),
+        (start, 'Bullet', 2600, 2600, 'off'),
+    ]
+    for board, mode, white, black_rating, expected in cases:
         messages.clear()
-        e.configure({'White Rating': 2100, 'Black Rating': 1900, 'Time Control': 'Classical'})
+        e.configure({'White Rating': white, 'Black Rating': black_rating, 'Rating Source': 'FIDE',
+                     'Time Control': mode, 'Leela Head': 'Product'})
         begin = time.monotonic()
         result = e.play(board, chess.engine.Limit(time=20), info=chess.engine.INFO_ALL)
         no_errors()
-        pp = paths()
         assert result.move in board.legal_moves
-        assert pp and pp[-1].get('head') == 'on', pp
-        assert '1024 nodes metal' in pp[-1].get('leela', ''), pp[-1]
-        assert pp[-1].get('values') not in ('masked', 'off'), pp[-1]
-        row = {'product': 'Accurate', 'cadence': 'Classical', 'fen': board.fen(), 'bestmove': result.move.uci(),
-               'seconds': time.monotonic() - begin, 'path': pp[-1]}
+        path = paths()[-1]
+        assert path['product'] == 'Toby 2 Accurate' and path['device'] == 'mps', path
+        assert path['values'] == 'Stockfish V3' and path['head'] == expected, path
+        if expected == 'on':
+            assert '1024 nodes metal' in path['leela'], path
+        else:
+            assert 'leela' not in path, path
+        row = {'cadence': mode, 'white_fide': white, 'black_fide': black_rating, 'fen': board.fen(),
+               'bestmove': result.move.uci(), 'seconds': time.monotonic() - begin, 'path': path}
         report['tests'].append(row)
-        print('Accurate Classical:', result.move, 'head ON, 1024-node Metal search,', round(row['seconds'], 3), 'seconds', flush=True)
-    for mode in ('Rapid', 'Blitz'):
-        messages.clear()
-        e.configure({'Time Control': mode})
-        result = e.play(chess.Board(), chess.engine.Limit(time=5))
-        no_errors()
-        pp = paths()
-        assert pp[-1]['head'] == 'off', pp
-        assert result.move in chess.Board().legal_moves
-        report['tests'].append({'product': 'Accurate', 'cadence': mode, 'bestmove': result.move.uci(), 'head': 'off (upstream cadence rule)'})
+        print(mode, white, black_rating, result.move, 'head', expected, round(row['seconds'], 3), 's', flush=True)
     messages.clear()
     e.configure({'Toby 2 Product': 'Standard', 'Network Device': 'CPU', 'Time Control': 'Classical'})
     e.ping()
     result = e.play(chess.Board(), chess.engine.Limit(time=5))
     no_errors()
     assert result.move in chess.Board().legal_moves
-    assert any("'device': 'cpu'" in m for m in messages)
+    assert paths()[-1]['device'] == 'cpu' and paths()[-1]['product'] == 'Toby 2 Standard'
+    assert paths()[-1]['values'] == 'Stockfish V3'
     report['product_and_device_switch'] = 'Accurate/Metal -> Standard/CPU passed'
 finally:
     e.quit()
     (ROOT / 'logs/frozen-accurate.log').write_text('\n'.join(messages) + '\n')
 
-for launcher in ('toby-nibbler', 'toby-human', 'toby-accurate-human', 'toby-accurate-nibbler'):
+for launcher in ('toby', 'toby-cpu', 'toby-metal', 'toby-nibbler', 'toby-human', 'toby-accurate-human', 'toby-accurate-nibbler'):
     messages.clear()
     e = open_engine(launcher)
     try:
+        e.configure({'White Rating': 2400, 'Black Rating': 2400, 'Time Control': 'Classical'})
         e.ping()
         result = e.play(chess.Board(), chess.engine.Limit(time=20))
         no_errors()
         assert result.move in chess.Board().legal_moves
-        if launcher in ('toby-accurate-nibbler', 'toby-accurate-human'):
-            assert paths()[-1]['head'] == 'on'
-        report['tests'].append({'launcher': launcher, 'bestmove': result.move.uci()})
+        path = paths()[-1]
+        assert path['values'] == 'Stockfish V3', path
+        assert path['device'] == ('cpu' if launcher == 'toby-cpu' else 'mps'), path
+        if launcher.startswith('toby-accurate'):
+            assert path['head'] == 'on' and '1024 nodes metal' in path['leela'], path
+        else:
+            assert path['product'] == 'Toby 2 Standard', path
+        report['tests'].append({'launcher': launcher, 'bestmove': result.move.uci(), 'path': path})
         print('Passed launcher:', launcher, result.move, flush=True)
     finally:
         e.quit()
@@ -131,7 +147,7 @@ try:
     result = e.play(chess.Board(), chess.engine.Limit(time=5))
     assert result.move in chess.Board().legal_moves
     assert any('Standard answers' in m for m in messages)
-    assert not any(p.get('head') == 'on' for p in paths())
+    assert paths()[-1]['product'] == 'Toby 2 Standard' and paths()[-1]['head'] != 'on'
     report['reported_fallback_on_missing_lc0'] = True
 finally:
     e.quit()
