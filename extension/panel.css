@@ -62,6 +62,7 @@ button { font: inherit; color: inherit; }
 .set { display: flex; align-items: center; gap: 8px; min-height: 26px; }
 .set .lab { flex: 1 1 auto; color: var(--fg); min-width: 0; }
 .set .lab small { display: block; font-size: 11px; color: var(--dim); line-height: 1.2; }
+.set .lab small[hidden] { display: none; }
 .link { border: 0; padding: 0; background: none; color: var(--good); cursor: pointer; font-size: inherit; text-decoration: underline; }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; flex: none; }
 .seg button { height: 24px; padding: 0 8px; border: 0; background: linear-gradient(to bottom, var(--metal-top), var(--metal-bottom)); cursor: pointer; }

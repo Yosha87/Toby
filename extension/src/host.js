@@ -6,6 +6,8 @@
 // { type: 'cancel', job }, { type: 'ping' } (every 20 s: keeps Firefox's background page awake while a Lichess page is open). Out: { type: 'status', state, cached, info }, { type: 'progress', got, total, download },
 // { type: 'ready', info }, { type: 'error', message }, { type: 'restarting' }, and each job's messages ('prov', 'main', 'child', 'end').
 // The engine is freed one minute after the last panel has gone.
+import { createPacks } from './packs.mjs';
+
 const api = globalThis.browser || globalThis.chrome;
 const NETS = 'https://toby.tribychess.org/onnx/2.1/';
 const FILES = [['toby2_b.body.b8lot.onnx', 205491214], ['toby2_b.heads.onnx', 19505506]];
@@ -18,6 +20,10 @@ const owners = new Map();   // the worker's job -> { port, job }  (each panel nu
 
 const send = (port, m) => { try { port.postMessage(m); } catch (e) { } };
 const all = m => { for (const p of ports) send(p, m); };
+
+// the players' past games: { type: 'player', q, name, id } is answered by { type: 'player', q, player | error }; { type: 'players', do: 'open' | 'all' | 'remove' }
+// by { type: 'players', state, ... } to every panel
+const packs = createPacks(m => all({ type: 'players', ...m }));
 
 async function cached() {
   try { const c = await caches.open(CACHE); return (await Promise.all(FILES.map(([f]) => c.match(NETS + f)))).every(Boolean); } catch (e) { return false; }
@@ -129,6 +135,8 @@ api.runtime.onConnect.addListener(port => {
       owners.set(job, { port, job: m.job });
       worker.postMessage({ ...m, job });
     }
+    else if (m.type === 'player') packs.load(m.name, m.id).then(player => send(port, { type: 'player', q: m.q, player }), e => send(port, { type: 'player', q: m.q, error: String(e.message || e) }));
+    else if (m.type === 'players') (m.do === 'all' ? packs.downloadAll() : m.do === 'remove' ? packs.remove() : packs.open());
     else if (m.type === 'cancel') {
       for (const [job, o] of owners) if (o.port === port && o.job === m.job && worker) worker.postMessage({ type: 'cancel', job });
     }
