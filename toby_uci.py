@@ -43,6 +43,9 @@ import chess
 HERE = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from toby_rating_convert import from_fide, to_fide  # noqa: E402
+import toby_players  # noqa: E402
+
+PLAYERS = toby_players.Players(lambda text: out("info string " + text))   # option Player History: what each player already played in the position (on by default, no effect without their files or names)
 
 NAME = "Toby - The Oracle By Yosha"
 VERSION = "2.2"   # 2.2 (Yosha, 2026-12-23) = 2.1 + the C7 per-move W/D/L correction (each evaluated move's W/D/L mapped to the network's Stockfish-informed one, every time control but Bullet; replaces the classical Y60 rule), Stockfish's three searches (values_v3) and Accurate's Leela search from 2400 only (2026-12-30). 2.1 (Yosha, 2026-12-18) = 2.0 + Time Control Bullet, Rating Source Lichess Bullet, option Temperature. 2.0: "Toby 2", version 2.0 (Yosha, 2026-11-22) = internal 2.2.2: 2.2.1 (Toby 2.2 without Toby 1.0 / Maia) + the E_A display lines (the version Siby reads in toby_manifest.json and in Toby/VERSION)
@@ -3502,6 +3505,20 @@ def y60_correct(c, v_m, E_child, E_opp, rule, scale=1.0):
     return [x / t for x in e]
 
 
+def t2_player_history(b, r):
+    """Option Player History (toby_players.py): the move probabilities mixed with what the player to move already played in this position
+    before the date of the game. Off, no file or nothing known: r is unchanged."""
+    if not PLAYERS.on:
+        return
+    try:
+        lp, word = PLAYERS.apply(b, r["legal"], r["logp"])
+    except Exception as exc:  # noqa: BLE001   (Toby's own prediction still answers)
+        lp, word = r["logp"], f"failed ({type(exc).__name__}: {exc})"
+    r["logp"] = lp
+    if word:
+        r["path"]["player_history"] = word
+
+
 def t2_provisional(S, b, E, Eo, net, t0, emit_):
     """2.2.1 (Yosha): with Provisional Lines = true, every Toby 2 search shows network B alone (value inputs masked: the path of a move under
     TOBY2_VALUES_BELOW) at once as a provisional block (stage 1, final 0: Siby greys it out and replaces it), then the full answer comes
@@ -3510,6 +3527,7 @@ def t2_provisional(S, b, E, Eo, net, t0, emit_):
     saved = (list(ROOT_LAST), set(LISTED), dict(PRIOR))
     try:
         r = S.run(b, E, Eo, t2_side(net), source="Network", values=False)
+        t2_player_history(b, r)
         dist = {u: float(math.exp(lp)) for u, lp in zip(r["legal"], r["logp"])}
         l_, d_, w_ = (float(x) for x in r["wdl"])
         PRIOR.clear()
@@ -3776,6 +3794,7 @@ def _search_t2_answer(S, b, E, Eo, opp, side, src, values, leela, want_head, why
         spec = cfg["blunder_penalty"] if r["path"].get("head") == "on" else cfg.get("blunder_penalty_head_off", cfg["blunder_penalty"])
         r["logp"], beta = _T2MOD.blunder_penalty(r["logp"], r["legal"], r["values"], E, cad, spec)
         r["path"]["blunder_penalty"] = f"beta {beta:.4f}" if beta > 0 else "off for this cadence / rating"
+    t2_player_history(b, r)
     if T2_SF_THREADS != 1:
         r["path"]["sf_threads"] = f"{T2_SF_THREADS} (NOT the values recipe: development only)"
     if T2.get("accurate_unavailable"):
@@ -3895,6 +3914,7 @@ def t2_fallback_answer(b, legal, t0, infinite=False):
         E, opp = side_ratings(b)
         S = t2_searcher()
         r = S.run(b, E, opp[0] if opp else E, t2_side(net), source="Network", values=False)
+        t2_player_history(b, r)
         dist = {u: float(math.exp(lp)) for u, lp in zip(r["legal"], r["logp"])}
         if stop_flag.is_set():
             msg = "the time ran out before the full answer: network B alone"
@@ -4778,6 +4798,13 @@ def uci_options():
         out(f"option name Base Time type spin default {opts['t2_base']} min 0 max 36000")
         out(f"option name Increment type spin default {opts['t2_inc']} min -1 max 600")
     out(f"option name Temperature type spin default {opts['temperature']} min -1 max 300")
+    out("option name Player History type check default true")   # toby_players.py: no effect until the interface gives one file of past games per player
+    out("option name White History File type string default <empty>")
+    out("option name Black History File type string default <empty>")
+    out("option name White Player type string default <empty>")   # a name typed by hand: past games downloaded from toby.tribychess.org
+    out("option name Black Player type string default <empty>")
+    out("option name Download All Players type button")   # 467 MB, then no internet needed for the names
+    out("option name Game Date type string default <empty>")
     # the "Mode" option (Prediction | Human) is deliberately not advertised: it only matters for a bot build
 
 
@@ -4909,6 +4936,16 @@ def set_option(t):
         opts["t2_inc"] = max(-1, int(float(val)))
     elif nm == "Temperature":
         opts["temperature"] = max(-1, min(300, int(float(val))))
+    elif nm == "Player History":
+        PLAYERS.on = val.lower() == "true"
+    elif nm in ("White History File", "Black History File"):
+        PLAYERS.set_file(nm.startswith("White"), val)
+    elif nm == "Download All Players":
+        PLAYERS.download_all()
+    elif nm in ("White Player", "Black Player"):
+        PLAYERS.set_name(nm.startswith("White"), val)
+    elif nm == "Game Date":
+        PLAYERS.date = toby_players.parse_day(val)
 
 
 def main():

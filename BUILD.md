@@ -6,7 +6,7 @@ Toby-linux-full.
 ## Inputs
 
 **Engine code** (this repository, frozen into `toby` / `toby.exe` by PyInstaller):
-- `toby_uci.py` (the UCI engine), `toby2.py`;
+- `toby_uci.py` (the UCI engine), `toby2.py`, `toby_players.py`;
 - `toby2net/` (`model.py`, `leela_torch.py`, `encode.py`, `leela_feats.py`, `levelgen.py`, `levelhead.py`);
 - `corrector.py`, `wdl_endgame_p1.py`, `toby_rating_convert.py`.
 
