@@ -127,6 +127,23 @@ if os.name == "nt" and (sys.stdin is None or sys.stdout is None):   # windowed b
             sys.stdout = open(msvcrt.open_osfhandle(_k32.GetStdHandle(-11), os.O_WRONLY), "w", encoding="utf-8", buffering=1)
     except Exception:  # noqa: BLE001
         pass
+for _s, _e in ((sys.stdin, "surrogateescape"), (sys.stdout, "replace")):   # Windows gives a program the ANSI code page: interfaces write UTF-8 (names, file paths)
+    if hasattr(_s, "reconfigure"):
+        try:
+            _s.reconfigure(encoding="utf-8", errors=_e)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def typed_line(line):
+    """A line of the interface. An interface that writes in the ANSI code page instead of UTF-8 is understood too."""
+    try:
+        line.encode("utf-8")
+        return line
+    except UnicodeEncodeError:
+        return line.encode("utf-8", "surrogateescape").decode("mbcs" if os.name == "nt" else "cp1252", "replace")
+
+
 def _quiet_sink():
     """Where stray output goes when there is no console (PyInstaller windowed build): TOBY_LOG (a file, appended) or the null device."""
     try:
@@ -4958,6 +4975,7 @@ def main():
     threading.Thread(target=heartbeat_loop, daemon=True).start()
     threading.Thread(target=preload_lc0, kwargs={"leela": False}, daemon=True).start()   # Stockfish only: lc0 waits for the GUI's options
     for line in sys.stdin:
+        line = typed_line(line)
         if LOG:
             with open(LOG, "a", encoding="utf-8") as fh:
                 fh.write(f"{_stamp()} > " + line)
