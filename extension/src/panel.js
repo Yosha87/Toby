@@ -326,7 +326,7 @@ function context(st, moves) {
   const s = { pos, white, rootFen: st.rootFen, moves, ...pl };
   s.key = [st.rootFen, moves.join(' '), s.E, s.Eo, s.cadence, s.venue].join('|');
   // (a time control chosen by hand, other than the game's: its clocks would mean something else)
-  s.clock = s.cadence === s.detected && PENDULE.gaffes[s.cadence] ? clocksFor(st, moves, white) : null;
+  s.clock = s.cadence === s.detected && PENDULE.wdl[s.cadence] ? clocksFor(st, moves, white) : null;
   if (s.clock) { s.key += '|' + Object.values(s.clock).join(' '); s.note += `. Clocks: White ${mmss(white ? s.clock.clk : s.clock.clko)}, Black ${mmss(white ? s.clock.clko : s.clock.clk)}`; }
   const h = usePlayers() ? lookPlayers(st, pos, s.cadence, moves) : null;
   if (usePlayers()) lastPlayers = h;

@@ -19,6 +19,7 @@ for (const u of LINE) {
   pos.play(parseUci(u));
   nodes.push({ fen: makeFen(pos.toSetup()), uci: u, san, ply: nodes.length });
 }
+if (q.get('clocks')) q.get('clocks').split(',').forEach((c, i) => { if (nodes[i + 1]) nodes[i + 1].clock = +c; });   // clocks=: after each half-move, in hundredths of a second as Lichess keeps them
 nodes.forEach((n, i) => { n.children = nodes[i + 1] ? [nodes[i + 1]] : []; });
 const startPly = q.has('ply') ? +q.get('ply') : nodes.length - 1;
 const study = kind === 'broadcast' ? {
@@ -27,7 +28,8 @@ const study = kind === 'broadcast' ? {
     ['TimeControl', '40/5400+30:1800+30'], ['Site', 'Wijk aan Zee']] } },
 } : null;
 const ctrl = {
-  data: { game: { variant: { key: 'standard' }, speed: 'blitz' },
+  data: { game: { variant: { key: 'standard' }, speed: q.get('speed') || 'blitz' },
+    ...(q.get('tc') ? { clock: { initial: +q.get('tc').split(' ')[0], increment: +q.get('tc').split(' ')[1] } } : {}),   // tc=: 'seconds increment'
     player: { color: 'white', rating: 2210 }, opponent: { color: 'black', rating: 2145 } },
   study, synthetic: kind === 'free', ongoing: false,
   nodeList: nodes.slice(0, startPly + 1), node: nodes[startPly], path: 'x'.repeat(startPly),
