@@ -38,6 +38,10 @@
       relay: !!(c.study && c.study.relay),
       chapterId: chapter ? chapter.id : null,
       tags,
+      // seconds left after each move of the line (null: not given), then those of the moves that follow; the game's base time and increment
+      clocks: nodes.map(seconds),
+      aheadClocks: aheadClocks(c),
+      timeControl: c.data.clock && c.data.clock.initial > 0 ? { base: c.data.clock.initial, inc: c.data.clock.increment || 0 } : null,
       roundStart: roundStart(c),
       tour: tour(c),
       ratings,
@@ -70,6 +74,14 @@
     return out.filter(u => typeof u === 'string');
   }
 
+  // (Lichess keeps a move's clock in hundredths of a second)
+  const seconds = n => n && typeof n.clock === 'number' && n.clock >= 0 ? n.clock / 100 : null;
+  function aheadClocks(c) {
+    const out = [];
+    for (let n = c.node; n && n.children && n.children[0] && out.length < 60; n = n.children[0]) out.push(seconds(n.children[0]));
+    return out;
+  }
+
   function tick() {
     const c = ctrl();
     if (!c) {
@@ -78,7 +90,8 @@
     }
     const chapter = c.study && c.study.data && c.study.data.chapter;
     const key = [c.path, allowed(c), chapter ? chapter.id + ':' + (chapter.tags || []).length : '', (c.nodeList || []).length,
-      c.node ? c.node.fen : '', typeof c.getOrientation === 'function' ? c.getOrientation() : '', ahead(c).join(' ')].join('|');
+      c.node ? c.node.fen : '', typeof c.getOrientation === 'function' ? c.getOrientation() : '', ahead(c).join(' '),
+      (c.nodeList || []).slice(-2).map(seconds).join(' '), aheadClocks(c).join(' ')].join('|');   // (a live game's clock may come after its move)
     if (key === lastKey) return;
     lastKey = key;
     window.postMessage({ tobyExt: 'state', state: snapshot(c) }, location.origin);

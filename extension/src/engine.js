@@ -88,7 +88,7 @@ async function init({ urls, body, heads, config, noGpu }) {
 // One position, completely (the port's evaluer(): Toby 2's final answer without Deepening): network and Stockfish, with a provisional result
 // from the network alone, W/D/L of every move estimated from Stockfish, then Toby's own W/D/L for the moves Toby 2 evaluates (up to 99 % of
 // the probability, its most likely move and Stockfish's best), raw and corrected (Deepening needs the raw ones). Stops between steps when cancelled.
-async function full({ job, rootFen, moves, E, Eo, cadence, venue, counts }) {
+async function full({ job, rootFen, moves, E, Eo, cadence, venue, counts, clock }) {
   const send = (type, x = {}) => postMessage({ type, job, ...x });
   const stop = () => cancelled.has(job);
   running = job;
@@ -96,6 +96,7 @@ async function full({ job, rootFen, moves, E, Eo, cadence, venue, counts }) {
     provisoire: r => send('prov', { r: { legal: r.legal, logp: r.logp, wdl: r.wdl } }),
     arret: stop,
     joueur: counts || null,
+    horloge: clock || null,
     liste: (a, list) => {
       const rootWdl = [a.wdl[2], a.wdl[1], a.wdl[0]];
       const estimates = {};

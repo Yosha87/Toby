@@ -4,9 +4,9 @@
 // through a game is instant in both directions.
 import { parseUci } from 'chessops/util';
 import { makeSan } from 'chessops/san';
-import { historique, moyenneEnfants, approfondir } from './toby.mjs';
+import { historique, moyenneEnfants, approfondir, PENDULE } from './toby.mjs';
 import { versFide, lieuDe } from './elo.mjs';
-import { playersFor } from './players.mjs';
+import { playersFor, clocksFor } from './players.mjs';
 import { createPlayers } from './history.mjs';
 import { createEvent } from './event.mjs';
 
@@ -325,11 +325,15 @@ function context(st, moves) {
   const pl = playersFor(st, settings, white, versFide, lieuDe);
   const s = { pos, white, rootFen: st.rootFen, moves, ...pl };
   s.key = [st.rootFen, moves.join(' '), s.E, s.Eo, s.cadence, s.venue].join('|');
+  // (a time control chosen by hand, other than the game's: its clocks would mean something else)
+  s.clock = s.cadence === s.detected && PENDULE.gaffes[s.cadence] ? clocksFor(st, moves, white) : null;
+  if (s.clock) { s.key += '|' + Object.values(s.clock).join(' '); s.note += `. Clocks: White ${mmss(white ? s.clock.clk : s.clock.clko)}, Black ${mmss(white ? s.clock.clko : s.clock.clk)}`; }
   const h = usePlayers() ? lookPlayers(st, pos, s.cadence, moves) : null;
   if (usePlayers()) lastPlayers = h;
   if (h && h.counts) { s.counts = h.counts; s.key += '|' + JSON.stringify(h.counts); }
   return s;
 }
+const mmss = x => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
 function showElos(s) {
   const d = s ? { cadence: s.detected, from: s.tcFrom } : null;
   if (JSON.stringify(d) !== JSON.stringify(detected)) { detected = d; showSettings(); }
@@ -399,7 +403,7 @@ function full(s, id, show) {
         ok(!m.aborted);
       }
     });
-    toHost({ type: 'full', job, rootFen: s.rootFen, moves: s.moves, E: s.E, Eo: s.Eo, cadence: s.cadence, venue: s.venue, counts: s.counts || null });
+    toHost({ type: 'full', job, rootFen: s.rootFen, moves: s.moves, E: s.E, Eo: s.Eo, cadence: s.cadence, venue: s.venue, counts: s.counts || null, clock: s.clock || null });
   });
 }
 
@@ -412,6 +416,7 @@ async function deepen(st, s, id) {
   const ev = { a, liste: a.list || [], enfants: a.children, bruts: a.bruts };
   let n = 0;
   const r = await approfondir({ config: product }, null, s.rootFen, s.moves, s.E, s.Eo, s.cadence, s.venue, ev, {
+    horloge: s.clock || null,
     arret: () => id !== runId,
     ligneSuivante: async u => {
       let c;

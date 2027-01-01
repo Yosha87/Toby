@@ -6,11 +6,11 @@ import { Chess } from 'chessops/chess';
 import { parseUci } from 'chessops/util';
 import { History, parseDay, firstDay, createPlayers } from '../src/history.mjs';
 import { createEvent, firstMoves } from '../src/event.mjs';
-import { gaffesBlitz } from '../src/toby.mjs';
+import { gaffes } from '../src/toby.mjs';
 const ref = JSON.parse(readFileSync(process.argv[2])), at = mv => { const p = Chess.default(); for (const u of mv) p.play(parseUci(u)); return p; };
 const h = await History.read(ref.lines); assert.deepEqual([h.games, h.event], [ref.games, ref.event]);
 for (const [mv, day, w, c] of ref.q) { const g = h.counts(at(mv), firstDay(parseDay(day)), w) || {}; assert.deepEqual(Object.keys(g).sort(), Object.keys(c).sort(), mv.join(' ')); for (const k in c) assert(Math.abs(c[k] - g[k]) < 1e-9, k); }
-let worst = 0; for (const [M, lp, v, E, cad, n, y] of ref.B) gaffesBlitz(lp, M, Object.fromEntries(M.map((m, i) => [m, v[i]])), E, cad, n).forEach((x, i) => { worst = Math.max(worst, Math.abs(Math.exp(x) - Math.exp(y[i]))); });
+let worst = 0; for (const [M, lp, v, E, cad, n, y] of ref.B) gaffes(lp, M, Object.fromEntries(M.map((m, i) => [m, v[i]])), E, cad, n).forEach((x, i) => { worst = Math.max(worst, Math.abs(Math.exp(x) - Math.exp(y[i]))); });
 assert(worst < 1e-6, 'blitz ' + worst); console.log(ref.q.length, 'counts and', ref.B.length, 'blitz positions as in the engine, largest difference', worst);
 
 assert.equal(firstMoves('[Event "x"]\n[White "A (B)"]\n\n1. e4 {a} e5 $1 2. Nf3! (2. f4 exf4 (2... d5)) 2... Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 1-0'), 'e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7');
