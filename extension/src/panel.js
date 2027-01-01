@@ -4,10 +4,11 @@
 // through a game is instant in both directions.
 import { parseUci } from 'chessops/util';
 import { makeSan } from 'chessops/san';
-import { historique, moyenneEnfants, approfondir } from './toby.mjs';
+import { historique, moyenneEnfants, approfondir, PENDULE } from './toby.mjs';
 import { versFide, lieuDe } from './elo.mjs';
-import { playersFor } from './players.mjs';
+import { playersFor, clocksFor } from './players.mjs';
 import { createPlayers } from './history.mjs';
+import { createEvent } from './event.mjs';
 
 const api = globalThis.browser || globalThis.chrome;
 const AHEAD = 2;       // positions of the line analysed in advance, the next one included
@@ -63,8 +64,10 @@ $('#players').onchange = e => change('players', e.target.checked);
 // player history (history.mjs): only when predicting this game, not with a fixed Elo; nothing is downloaded while it is not used
 const usePlayers = () => settings.players && settings.mode !== 'fixed';
 const asked = new Map();   // questions to the extension's page: q -> { ok, ko, m }
+const lichess = new Map();   // requests to Lichess, made by the page: q -> { ok, ko }
 let askSeq = 0, allPlayers = null;
-const lookPlayers = createPlayers((name, id) => new Promise((ok, ko) => { const m = { type: 'player', q: ++askSeq, name, id: id || null }; asked.set(m.q, { ok, ko, m }); if (hostKnown) toHost(m); }), () => refresh());
+const lookPlayers = createPlayers((name, id) => new Promise((ok, ko) => { const m = { type: 'player', q: ++askSeq, name, id: id || null }; asked.set(m.q, { ok, ko, m }); if (hostKnown) toHost(m); }), () => refresh(),
+  createEvent(path => new Promise((ok, ko) => { const q = ++askSeq; lichess.set(q, { ok, ko }); post({ toby: 'lichess', q, path }); setTimeout(() => { if (lichess.delete(q)) ko(new Error('no answer')); }, 20000); })));
 function showAllPlayers() {
   const n = $('.plall'), a = allPlayers || { state: 'none' }, link = (act, t) => `<button type="button" class="link" data-a="${act}">${t}</button>`;
   n.hidden = !settings.players || !allPlayers;
@@ -80,7 +83,7 @@ function playersNote() {
   const h = lastPlayers;
   if (!h || !(h.white || h.black)) return 'no player names here';
   if (!h.date) return 'no date for this game';
-  const one = p => (!p ? 'no name' : `${p.name}: ` + (p.state === 'ready' ? `${p.h.games} games` : p.state === 'loading' ? 'loading…' : p.state === 'unknown' ? 'not found' : 'not available'));
+  const one = p => (!p ? 'no name' : `${p.name}: ` + (p.state === 'ready' ? `${p.h.games} games` + (p.h.event ? ` (${p.h.event} in this event)` : '') : p.state === 'loading' ? 'loading…' : p.state === 'unknown' ? 'not found' : 'not available'));
   return one(h.white) + ' · ' + one(h.black);
 }
 for (const seg of document.querySelectorAll('.seg')) seg.onclick = e => {
@@ -113,6 +116,7 @@ window.addEventListener('message', e => {
   if (d.toby === 'theme') applyTheme(d.theme);
   else if (d.toby === 'state') { state = d.state; refresh(); }
   else if (d.toby === 'playBest') playBest();
+  else if (d.toby === 'lichess') { const a = lichess.get(d.q); if (a) { lichess.delete(d.q); if (typeof d.text === 'string') a.ok(d.text); else a.ko(new Error(d.error || 'no answer')); } }
 });
 // Ctrl+Space also works while the focus is in the panel
 window.addEventListener('keydown', e => { if (e.ctrlKey && e.code === 'Space' && !e.repeat) { e.preventDefault(); playBest(); } });
@@ -321,11 +325,15 @@ function context(st, moves) {
   const pl = playersFor(st, settings, white, versFide, lieuDe);
   const s = { pos, white, rootFen: st.rootFen, moves, ...pl };
   s.key = [st.rootFen, moves.join(' '), s.E, s.Eo, s.cadence, s.venue].join('|');
-  const h = usePlayers() ? lookPlayers(st, pos) : null;
+  // (a time control chosen by hand, other than the game's: its clocks would mean something else)
+  s.clock = s.cadence === s.detected && PENDULE.wdl[s.cadence] ? clocksFor(st, moves, white) : null;
+  if (s.clock) { s.key += '|' + Object.values(s.clock).join(' '); s.note += `. Clocks: White ${mmss(white ? s.clock.clk : s.clock.clko)}, Black ${mmss(white ? s.clock.clko : s.clock.clk)}`; }
+  const h = usePlayers() ? lookPlayers(st, pos, s.cadence, moves) : null;
   if (usePlayers()) lastPlayers = h;
   if (h && h.counts) { s.counts = h.counts; s.key += '|' + JSON.stringify(h.counts); }
   return s;
 }
+const mmss = x => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
 function showElos(s) {
   const d = s ? { cadence: s.detected, from: s.tcFrom } : null;
   if (JSON.stringify(d) !== JSON.stringify(detected)) { detected = d; showSettings(); }
@@ -395,7 +403,7 @@ function full(s, id, show) {
         ok(!m.aborted);
       }
     });
-    toHost({ type: 'full', job, rootFen: s.rootFen, moves: s.moves, E: s.E, Eo: s.Eo, cadence: s.cadence, venue: s.venue, counts: s.counts || null });
+    toHost({ type: 'full', job, rootFen: s.rootFen, moves: s.moves, E: s.E, Eo: s.Eo, cadence: s.cadence, venue: s.venue, counts: s.counts || null, clock: s.clock || null });
   });
 }
 
@@ -408,6 +416,7 @@ async function deepen(st, s, id) {
   const ev = { a, liste: a.list || [], enfants: a.children, bruts: a.bruts };
   let n = 0;
   const r = await approfondir({ config: product }, null, s.rootFen, s.moves, s.E, s.Eo, s.cadence, s.venue, ev, {
+    horloge: s.clock || null,
     arret: () => id !== runId,
     ligneSuivante: async u => {
       let c;

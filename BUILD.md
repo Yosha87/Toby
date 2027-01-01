@@ -1,12 +1,12 @@
-# Building Toby 2.2
+# Building Toby 2.3
 
-How the four Toby 2.2 release packages are built from this source. The packages: Toby-light and Toby-full for Windows, Toby-linux-light and
+How the four Toby 2.3 release packages are built from this source. The packages: Toby-light and Toby-full for Windows, Toby-linux-light and
 Toby-linux-full.
 
 ## Inputs
 
 **Engine code** (this repository, frozen into `toby` / `toby.exe` by PyInstaller):
-- `toby_uci.py` (the UCI engine), `toby2.py`;
+- `toby_uci.py` (the UCI engine), `toby2.py`, `toby_players.py`;
 - `toby2net/` (`model.py`, `leela_torch.py`, `encode.py`, `leela_feats.py`, `levelgen.py`, `levelhead.py`);
 - `corrector.py`, `wdl_endgame_p1.py`, `toby_rating_convert.py`.
 
@@ -81,7 +81,7 @@ The script downloads these, checks every sha256, reads the six Toby 2 files from
 ## Checking a build
 
 **What a build should give:**
-- `uci` prints `info string toby version 2.2`;
+- `uci` prints `info string toby version 2.3`;
 - `isready` answers `readyok`;
 - a `go movetime 5000` from any position ends with a legal `bestmove`.
 

@@ -38,7 +38,17 @@ On 2,201 over-the-board classical games kept out of training, Toby 2 finds the m
 
 ## Download
 
-**Toby 2, version 2.2** (December 2026; 2.1 and 2.0: December and November 2026): https://toby.tribychess.org
+**Toby 2, version 2.3** (January 2027; 2.2, 2.1 and 2.0: December and November 2026): https://toby.tribychess.org
+
+**New in 2.3:** Toby takes the players into account. With the names of the two players (or a file of their games), it knows what each one
+already played in the position before the day of the game, and its prediction follows. The games already played in the same event count
+more in rapid and blitz. On the women's World Blitz 2026 (112,232 moves), with the names, the earlier rounds and the clocks, it finds 65.0%
+of the moves instead of 62.7%, and 74.2% instead of 63.5% in the first ten. Option `Player History`, on by default; without names nothing changes. In blitz from 2150 Elo, Toby also expects
+blunders as often as they really happen (it expected about a third too few of the serious ones).
+
+Toby also reads the clocks. Short of time, players miss more and lose won games: the predicted moves follow in bullet, blitz and rapid, and
+the win / draw / loss in every time control. In bullet, from move 11, it finds 1.6 (± 0.7) more moves in 100 than version 2.2. Without the
+clocks, this part only changes bullet.
 
 **New in 2.2:** steadier evaluations. The position's win / draw / loss is the mean of its moves' win / draw / loss, weighted by how
 likely each move is. Each move's own evaluation comes from the network alone (Stockfish is not run move by move), and it drifted:
@@ -98,7 +108,7 @@ Linux). Accurate needs an NVIDIA graphics card.
    exec /path/to/venv/bin/python /path/to/Toby/toby_uci.py
    ```
 
-Check: `uci` prints `info string toby version 2.2`, and no line says a file is missing.
+Check: `uci` prints `info string toby version 2.3`, and no line says a file is missing.
 
 ## Speed
 
@@ -112,8 +122,9 @@ Check: `uci` prints `info string toby version 2.2`, and no line says a file is m
 |---|---|
 | `White Rating`, `Black Rating` | The ratings of the two players. |
 | `Rating Source` | FIDE (over the board), Lichess or Chess.com (online): Classical, Rapid or Blitz lists; Lichess Bullet (converted with the Lichess Blitz table, as in Toby 2's training data). |
-| `Time Control` | Classical, Rapid, Blitz or Bullet. Bullet: online play, no blunder penalty; the clocks come from `go wtime btime`. Below 10 s on the clock (without `movetime`), the network answers alone, without Stockfish values. |
-| `Base Time`, `Increment` | The game's time control in seconds (base time, increment); 0 / -1 (default): unknown, or the increment taken from the `go` command. |
+| `Time Control` | Classical, Rapid, Blitz or Bullet. Bullet: online play. Below 10 s on the clock (without `movetime`), the network answers alone, without Stockfish values. |
+| `White Clock`, `Black Clock` | The seconds left on each clock at the position on the board, for analysis; -1 (default): unknown. Both are needed. In a game, Toby takes them from `go wtime btime`. |
+| `Base Time`, `Increment` | The game's time control in seconds (base time, increment); 0 / -1 (default): unknown, or the increment taken from the `go` command. Used with the clocks only: 10 s left is worth more with an increment. |
 | `Temperature` | Temperature of the drawn move when Toby plays a game (hidden `Mode` = Human), in hundredths; the probabilities shown never change. -1 (default): 1.2 in Bullet, 1.0 otherwise; 0: the most likely move. |
 | `Toby 2 Product` | Standard (any computer) or Accurate (NVIDIA graphics card; classical, from 2400; listed only where it can run). |
 | `Network Device` | Where the network runs: Auto (default: the product's choice), CPU or GPU. |
@@ -121,6 +132,10 @@ Check: `uci` prints `info string toby version 2.2`, and no line says a file is m
 | `Move Evaluations` | Toby 2 (default): the win / draw / loss of each move, for these players; Off. |
 | `Position Evaluation` | Toby 2 (default): the position's win / draw / loss from the likely moves; Network: the network's own estimate. |
 | `Deepening` | On (default): in infinite analysis, refines the win / draw / loss of the most likely moves. |
+| `White Player`, `Black Player` | Empty (default), or a player's name: in the opening, Toby also counts what this player already played in the same position. Past games come from [Gaby](https://gaby.tribychess.org), downloaded from toby.tribychess.org. For namesakes, add the year of birth or the FIDE id: `Novikov, Roman 2004`. Empty the box for another game. |
+| `Download All Players` | A button: every player's past games at once (467 MB), to work without internet. |
+| `Game Date` | The date of the game on the board (`2026.12.28`): only earlier games count. Empty: today, fine for a new game. Fill it in for an old game: otherwise the game itself and the later ones count, and Toby may already know the move played. Toby says which date it uses in its info line. |
+| `Player History` | On (default): uses the players above, or the files given by the interface (`White History File`, `Black History File`). No effect without them. |
 | `Provisional Lines` | On (default): a first answer from the network, then the full answer (not under a game clock). |
 | `Leela Head` | Accurate only: Product (default: on in classical when the player to move is rated 2400 or more), On or Off. |
 | `Display` | ChessBase, Nibbler, Standard or Full (for interfaces built for Toby, such as Siby); detected automatically. |

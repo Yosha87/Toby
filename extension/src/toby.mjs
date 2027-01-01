@@ -216,6 +216,44 @@ function penaliser(logp, legal, valeurs, E, spec) {
   return { logp: logSoftmax(lq), beta: b };
 }
 
+// The clock (toby2.LOSING, CLOCK_NET_BELOW, CLOCK_WDL: same numbers, explained there)
+export const PENDULE = {
+  gaffes: {
+    blitz: { rampe: [2150, 2300], echelle: 10, connue: [0.0625, 0.1395, 0.169, -0.0315, 0.304, 0.2275], inconnue: [0.06, 0.16, 0.242] },
+    rapid: { rampe: [2150, 2300], echelle: 30, connue: [0.006, -0.1045, 0.0575, 0.041, 0.48, 0.2605], inconnue: null },
+    bullet: { rampe: null, echelle: 10, connue: [-0.131, 0.127, 0.227, -0.14, -0.108, -0.223], inconnue: [-0.234, 0.11, 0.228] },
+  },
+  reseauSous: { bullet: 9999, blitz: 2150, rapid: 2150, classical: 0 },
+  partIncrement: { bullet: 0.5 },   // share of that correction when the game has an increment
+  wdl: {   // [with an increment, without]
+    bullet: [[4, 0.7, 2.085], [0.25, 2.383, 0.896]], blitz: [[32, 0.301, 1.49], [1, 1.142, 0.23]],
+    rapid: [[160, 0.324, 0.004], [5, 0.812, 0.925]], classical: [[600, 0.211, 0.066], [600, 0.211, 0.066]],
+  },
+  wdlMax: 4,
+};
+export const reseauLitPendule = (cadence, E) => E < PENDULE.reseauSous[cadence];
+/** More room for the losing moves, by the clock of the side to move when it is known (toby2.losing_moves); from move 11. */
+export function gaffes(logp, legal, valeurs, E, cadence, coup, clk = null, inc = null) {
+  const g = PENDULE.gaffes[cadence], su = connu(clk);
+  if (!g || coup < 11 || !valeurs) return logp;
+  let s = g.rampe ? Math.min(Math.max((E - g.rampe[0]) / (g.rampe[1] - g.rampe[0]), 0), 1) : 1;
+  if (inc) s *= PENDULE.partIncrement[cadence] ?? 1;
+  let k = su ? g.connue : g.inconnue;
+  if (s <= 0 || !k) return logp;
+  if (su) { const x = Math.exp(-Math.max(0, clk) / g.echelle); k = [0, 1, 2].map(i => k[i] + k[i + 3] * x); }
+  const es = legal.map(u => 100 * scoreAttendu(E, valeurs[u])), mx = Math.max(...es);
+  return logSoftmax(logp.map((l, i) => Math.max(l, -12) * (1 + s * k[0]) + s * (k[1] * Math.min(mx - es[i], 40) / 10 + k[2] * (mx - es[i] > 5 ? 1 : 0))));
+}
+/** [W, D, L] of the side to move at the root, moved towards the side with more time (toby2.clock_wdl). */
+export function decalerWdl(wdl, cadence, horloge) {
+  const p = PENDULE.wdl[cadence];
+  if (!p || !horloge || !connu(horloge.clk) || !connu(horloge.clko)) return wdl;
+  const inc = horloge.inc ?? null, [k, a, c] = p[inc === 0 || (inc === null && cadence === 'bullet') ? 1 : 0];
+  const s = PENDULE.wdlMax * Math.tanh(a * Math.log((Math.max(0, horloge.clk) + k) / (Math.max(0, horloge.clko) + k)) / PENDULE.wdlMax);
+  const r = [wdl[0] * Math.exp(s), wdl[1] * Math.exp(-c * Math.abs(s)), wdl[2] * Math.exp(-s)], t = r[0] + r[1] + r[2];
+  return t > 0 ? r.map(x => x / t) : wdl;
+}
+
 const logSoftmax = a => { const m = Math.max(...a); const s = Math.log(a.reduce((t, x) => t + Math.exp(x - m), 0)); return a.map(x => x - m - s); };
 const softmax = a => logSoftmax(a).map(Math.exp);
 export const top = (legal, logp, k = 3) => legal.map((u, i) => [u, logp[i], i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).slice(0, k).map(x => x[0]);
@@ -286,11 +324,12 @@ export async function creerToby(ort, corps, tetes, config, options = {}, options
     return { logp: logSoftmax(Array.from(o.logits.data)), wdl: softmax(Array.from(o.wdl.data)) };
   }
 
-  /** Final distribution: blunder penalty (classical), most likely move. */
-  async function distribution(prep, valeurs) {
+  /** Final distribution: blunder penalty (classical), room for the losing moves (the others), most likely move. */
+  async function distribution(prep, valeurs, clk = null, inc = null) {
     const r = await tetes_(prep, valeurs);
     const spec = prep.cadence === 'classical' ? config.blunder_penalty?.classical : null;
     const pen = penaliser(r.logp, prep.legal, valeurs, prep.E, spec);
+    pen.logp = gaffes(pen.logp, prep.legal, valeurs, prep.E, prep.cadence, prep.fen.fullmoves, clk, inc);
     const i = pen.logp.indexOf(Math.max(...pen.logp));
     return { legal: prep.legal, logp_tete: r.logp, logp: pen.logp, wdl: r.wdl, beta: pen.beta, coup: prep.legal[i] };
   }
@@ -424,7 +463,8 @@ export async function analyser(toby, sf, fen, coups, E, Eo, cadence = 'classical
   const n = coupsLegaux(pos).length;
   const recette = options.recette || RECETTE, garder = recette.libre > 0, fenSf = garder ? sansCompteur(fenCour) : fenCour;
   const pBase = sf.evaluer(fenSf, n, recette.tous);
-  const prep = await toby.preparer(fen, coups, E, Eo, cadence, lieu, options.horloge || null);
+  const horloge = options.horloge || null;   // { base, inc, clk, clko }: given to the network only where it reads it well
+  const prep = await toby.preparer(fen, coups, E, Eo, cadence, lieu, horloge && reseauLitPendule(cadence, E) ? horloge : null);
   const masque = await toby.tetes(prep, null);
   // (provisional display, like toby_uci t2_provisional: the network alone, values masked, while Stockfish computes)
   if (options.provisoire) options.provisoire({ legal: prep.legal, logp: mix(prep.legal, masque.logp, options.joueur), wdl: masque.wdl });
@@ -442,7 +482,7 @@ export async function analyser(toby, sf, fen, coups, E, Eo, cadence = 'classical
   }
   if (cands.length >= 2) for (const [u, cp] of Object.entries(await sf.etendre(fenSf, cands, recette.approfondi, garder))) if (u in v) v[u] = cp;
   const t2 = Date.now();
-  const d = await toby.distribution(prep, v);
+  const d = await toby.distribution(prep, v, horloge ? horloge.clk : null, horloge ? horloge.inc : null);
   if (options.joueur) {   // player history (history.mjs): { move: weighted past games of the player to move in this position }
     d.logp = mix(prep.legal, d.logp, options.joueur);
     d.coup = prep.legal[d.logp.indexOf(Math.max(...d.logp))];
@@ -469,7 +509,7 @@ export async function evaluer(toby, sf, fen, coups, E, Eo, cadence = 'classical'
   for (const u of liste) {
     if (options.arret && options.arret()) return null;
     bruts[u] = await wdlEnfantBrut(toby, fen, coups, u, E, Eo, cadence, lieu);
-    enfants[u] = bruts[u].terminal ? bruts[u].wdl : corrigerWdl(toby.config, bruts[u].wdl, a.valeurs[u], E, Eo, cadence, false, lieu);
+    enfants[u] = bruts[u].terminal ? bruts[u].wdl : decalerWdl(corrigerWdl(toby.config, bruts[u].wdl, a.valeurs[u], E, Eo, cadence, false, lieu), cadence, options.horloge);
     if (options.enfant) options.enfant(u, enfants[u], bruts[u]);
   }
   return { a, liste, enfants, bruts, position: positionDe(a.legal, a.logp, liste, enfants) };
@@ -501,7 +541,8 @@ export function coupsApprofondis(ev) {
 export async function approfondir(toby, sf, fen, coups, E, Eo, cadence = 'classical', lieu = 'otb', ev, options = {}) {
   const w = options.poids ?? POIDS_APPROFONDI;
   const suivante = options.ligneSuivante || (async u => {
-    const e = await evaluer(toby, sf, fen, [...coups, u], Eo, E, cadence, lieu, { arret: options.arret, recette: options.recette });
+    const h = options.horloge, suite = h ? { ...h, clk: h.clko, clko: h.clk } : null;
+    const e = await evaluer(toby, sf, fen, [...coups, u], Eo, E, cadence, lieu, { arret: options.arret, recette: options.recette, horloge: suite });
     return e && e.position;
   });
   const enfants = { ...ev.enfants }, approfondis = [];
@@ -512,7 +553,7 @@ export async function approfondir(toby, sf, fen, coups, E, Eo, cadence = 'classi
     const r = await suivante(u);
     if (!r) continue;
     const b = ev.bruts && ev.bruts[u];
-    const vue = b && !b.terminal ? corrigerWdl(toby.config, b.wdl, ev.a.valeurs[u], E, Eo, cadence, true, lieu) : ev.enfants[u];
+    const vue = b && !b.terminal ? decalerWdl(corrigerWdl(toby.config, b.wdl, ev.a.valeurs[u], E, Eo, cadence, true, lieu), cadence, options.horloge) : ev.enfants[u];
     const [Wc, Dc, Lc] = r;   // the next position's line, for its side to move: flipped
     enfants[u] = [(1 - w) * vue[0] + w * Lc, (1 - w) * vue[1] + w * Dc, (1 - w) * vue[2] + w * Wc];
     approfondis.push(u);
