@@ -1,9 +1,9 @@
 {
-  "version": "2.2-macos.2",
+  "version": "2.3-macos.2",
   "macos": "27.3",
   "architecture": "arm64",
   "upstream": {
-    "commit": "c3d2336b71eefb28a9cc3cb60aa4dcce0b5c775c",
+    "commit": "59a069aa00f746fec18f80a26af9df9d34526084",
     "repository": "https://github.com/Yosha87/Toby"
   },
   "strict_foreign_environment": true,
@@ -24,7 +24,7 @@
       "black_fide": 2600,
       "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
       "bestmove": "e2e4",
-      "seconds": 0.8792454169888515,
+      "seconds": 1.0064892079972196,
       "path": {
         "network": "toby2_b.pt",
         "sha256": "3219cfc6f01bcd21",
@@ -41,7 +41,7 @@
         "product": "Toby 2 Accurate",
         "config_sha256": "2029020755dd5d8e",
         "cadence": "classical",
-        "clock": "cadence only",
+        "clock": "unknown",
         "head": "off"
       }
     },
@@ -51,7 +51,7 @@
       "black_fide": 1900,
       "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
       "bestmove": "e2e4",
-      "seconds": 5.29103187500732,
+      "seconds": 5.798239875002764,
       "path": {
         "network": "toby2_b.pt",
         "sha256": "3219cfc6f01bcd21",
@@ -65,12 +65,12 @@
         "values": "Stockfish V3",
         "candidate_pass": "masked",
         "head": "on",
-        "leela": "lc0 1024 nodes metal, 20 moves visited, Apple Metal (Lc0 0.32.1); self-check passed (3 positions, max |d share| 0.0137, |d root| 0.0078, 15.5s)",
+        "leela": "lc0 1024 nodes metal, 20 moves visited, Apple Metal (Lc0 0.32.1); self-check passed (3 positions, max |d share| 0.0137, |d root| 0.0078, 16.5s)",
         "blunder_penalty": "beta 0.0199",
         "product": "Toby 2 Accurate",
         "config_sha256": "2029020755dd5d8e",
         "cadence": "classical",
-        "clock": "cadence only"
+        "clock": "unknown"
       }
     },
     {
@@ -79,7 +79,7 @@
       "black_fide": 2399,
       "fen": "r1b1k2r/p3ppbp/2pp2pn/4P2q/8/1N3N2/PPP2PPP/R1BQR1K1 b kq - 0 1",
       "bestmove": "d6e5",
-      "seconds": 0.751086457981728,
+      "seconds": 0.46161749999737367,
       "path": {
         "network": "toby2_b.pt",
         "sha256": "3219cfc6f01bcd21",
@@ -96,7 +96,7 @@
         "product": "Toby 2 Accurate",
         "config_sha256": "2029020755dd5d8e",
         "cadence": "classical",
-        "clock": "cadence only",
+        "clock": "unknown",
         "head": "off"
       }
     },
@@ -106,7 +106,7 @@
       "black_fide": 2400,
       "fen": "r1b1k2r/p3ppbp/2pp2pn/4P2q/8/1N3N2/PPP2PPP/R1BQR1K1 b kq - 0 1",
       "bestmove": "d6e5",
-      "seconds": 5.712443708005594,
+      "seconds": 6.268653750012163,
       "path": {
         "network": "toby2_b.pt",
         "sha256": "3219cfc6f01bcd21",
@@ -120,12 +120,12 @@
         "values": "Stockfish V3",
         "candidate_pass": "masked",
         "head": "on",
-        "leela": "lc0 1024 nodes metal, 7 moves visited, Apple Metal (Lc0 0.32.1); self-check passed (3 positions, max |d share| 0.0137, |d root| 0.0078, 15.5s)",
+        "leela": "lc0 1024 nodes metal, 7 moves visited, Apple Metal (Lc0 0.32.1); self-check passed (3 positions, max |d share| 0.0137, |d root| 0.0078, 16.5s)",
         "blunder_penalty": "beta 0.0199",
         "product": "Toby 2 Accurate",
         "config_sha256": "2029020755dd5d8e",
         "cadence": "classical",
-        "clock": "cadence only"
+        "clock": "unknown"
       }
     },
     {
@@ -134,7 +134,7 @@
       "black_fide": 2600,
       "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
       "bestmove": "e2e4",
-      "seconds": 0.36431833400274627,
+      "seconds": 0.4094247499888297,
       "path": {
         "network": "toby2_b.pt",
         "sha256": "3219cfc6f01bcd21",
@@ -151,7 +151,7 @@
         "product": "Toby 2 Accurate",
         "config_sha256": "2029020755dd5d8e",
         "cadence": "rapid",
-        "clock": "cadence only",
+        "clock": "unknown",
         "head": "off"
       }
     },
@@ -161,7 +161,7 @@
       "black_fide": 2600,
       "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
       "bestmove": "e2e4",
-      "seconds": 0.12295908300438896,
+      "seconds": 0.13868108298629522,
       "path": {
         "network": "toby2_b.pt",
         "sha256": "3219cfc6f01bcd21",
@@ -178,7 +178,7 @@
         "product": "Toby 2 Accurate",
         "config_sha256": "2029020755dd5d8e",
         "cadence": "blitz",
-        "clock": "cadence only",
+        "clock": "unknown",
         "head": "off"
       }
     },
@@ -188,7 +188,7 @@
       "black_fide": 2600,
       "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
       "bestmove": "e2e4",
-      "seconds": 0.11722291700425558,
+      "seconds": 0.12762000001384877,
       "path": {
         "network": "toby2_b.pt",
         "sha256": "3219cfc6f01bcd21",
@@ -205,7 +205,7 @@
         "product": "Toby 2 Accurate",
         "config_sha256": "2029020755dd5d8e",
         "cadence": "bullet",
-        "clock": "cadence only",
+        "clock": "unknown",
         "head": "off"
       }
     },
@@ -226,7 +226,7 @@
         "product": "Toby 2 Standard",
         "config_sha256": "6a71103443542928",
         "cadence": "classical",
-        "clock": "cadence only",
+        "clock": "unknown",
         "head": "-"
       }
     },
@@ -247,7 +247,7 @@
         "product": "Toby 2 Standard",
         "config_sha256": "6a71103443542928",
         "cadence": "classical",
-        "clock": "cadence only",
+        "clock": "unknown",
         "head": "-"
       }
     },
@@ -268,7 +268,7 @@
         "product": "Toby 2 Standard",
         "config_sha256": "6a71103443542928",
         "cadence": "classical",
-        "clock": "cadence only",
+        "clock": "unknown",
         "head": "-"
       }
     },
@@ -289,7 +289,7 @@
         "product": "Toby 2 Standard",
         "config_sha256": "6a71103443542928",
         "cadence": "classical",
-        "clock": "cadence only",
+        "clock": "unknown",
         "head": "-"
       }
     },
@@ -310,7 +310,7 @@
         "product": "Toby 2 Standard",
         "config_sha256": "6a71103443542928",
         "cadence": "classical",
-        "clock": "cadence only",
+        "clock": "unknown",
         "head": "-"
       }
     },
@@ -330,12 +330,12 @@
         "values": "Stockfish V3",
         "candidate_pass": "masked",
         "head": "on",
-        "leela": "lc0 1024 nodes metal, 20 moves visited, Apple Metal (Lc0 0.32.1); self-check passed (3 positions, max |d share| 0.0137, |d root| 0.0078, 14.9s)",
+        "leela": "lc0 1024 nodes metal, 20 moves visited, Apple Metal (Lc0 0.32.1); self-check passed (3 positions, max |d share| 0.0137, |d root| 0.0078, 19.2s)",
         "blunder_penalty": "beta 0.0199",
         "product": "Toby 2 Accurate",
         "config_sha256": "2029020755dd5d8e",
         "cadence": "classical",
-        "clock": "cadence only"
+        "clock": "unknown"
       }
     },
     {
@@ -354,17 +354,21 @@
         "values": "Stockfish V3",
         "candidate_pass": "masked",
         "head": "on",
-        "leela": "lc0 1024 nodes metal, 20 moves visited, Apple Metal (Lc0 0.32.1); self-check passed (3 positions, max |d share| 0.0137, |d root| 0.0078, 14.5s)",
+        "leela": "lc0 1024 nodes metal, 20 moves visited, Apple Metal (Lc0 0.32.1); self-check passed (3 positions, max |d share| 0.0137, |d root| 0.0078, 16.0s)",
         "blunder_penalty": "beta 0.0199",
         "product": "Toby 2 Accurate",
         "config_sha256": "2029020755dd5d8e",
         "cadence": "classical",
-        "clock": "cadence only"
+        "clock": "unknown"
       }
     }
   ],
-  "accurate_ready_seconds": 16.945040833001258,
+  "accurate_ready_seconds": 18.31526008300716,
   "product_and_device_switch": "Accurate/Metal -> Standard/CPU passed",
+  "player_history_and_clocks": {
+    "clock": "42 60, read by the network",
+    "history": "0.96 weighted games"
+  },
   "reported_fallback_on_missing_lc0": true,
   "no_external_non_system_libraries": true,
   "highest_macho_deployment_target": "14.0",

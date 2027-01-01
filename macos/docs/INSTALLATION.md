@@ -3,7 +3,7 @@
 ## Install once
 
 1. Use an Apple Silicon Mac with macOS 14 or later. This arm64 package cannot run on an Intel Mac.
-2. Verify the installer against `SHA256SUMS.txt`, then open `Toby-2.2-macOS-Accurate-arm64.pkg` in macOS Installer.
+2. Verify the installer against `SHA256SUMS.txt`, then open `Toby-2.3-macOS-Accurate-arm64.pkg` in macOS Installer.
 3. Follow Installer's prompts. It installs `/Applications/Toby Chess` and may request administrator authorization.
 4. The local package is unsigned/not notarized. macOS may require an explicit confirmation under System Settings > Privacy & Security. For a public release, follow the signing/notarization steps in BUILD.md.
 5. Add Toby inside each chess program as described below. The installer does not overwrite existing engine registrations, preferences or databases.
@@ -22,11 +22,15 @@ For realistic play rather than selecting the most likely move, use `toby-human` 
 For a conventional UCI GUI use `Display = Standard`. Nibbler has its own starter and display.
 Toby's probabilities and W/D/L are human-model evaluations: do not interpret a GUI's centipawn-style rendering as a Stockfish strength guarantee. GUI support for Toby's extended statistics varies.
 
-Accurate's initial network load plus three reference searches took approximately 17 seconds in the portable build on the tested Mac. Set the GUI's startup/readiness timeout to at least 60 seconds where that option exists. If a GUI enforces a shorter timeout, first test Standard and consult that GUI's engine settings; the engine's own readyok is not immediate in Accurate.
+Accurate's initial network load plus three reference searches took about 18 seconds in the 2.3 build on the tested Mac. Set the GUI's startup/readiness timeout to at least 60 seconds where that option exists. If a GUI enforces a shorter timeout, first test Standard and consult that GUI's engine settings; the engine's own readyok is not immediate in Accurate.
 
 With **Leela Head = Product**, the additional search runs only in Classical when the side to move has a FIDE-equivalent rating of 2400 or higher. At 2399, or in Rapid, Blitz and Bullet, the head is off. **On** and **Off** override the product rule. Lichess Bullet uses the Lichess Blitz conversion table. Temperature controls sampling in Human mode.
 
 For Accurate analysis use an infinite-analysis mode or allow at least 10 seconds per position. Extremely short move-time budgets can omit the Stockfish values and therefore the Accurate head by upstream design; merely selecting the Accurate starter does not force the head on every time-limited move.
+
+## Player history and clocks
+
+For analysis, supply both White Clock and Black Clock in seconds. Use Base Time and Increment for the game settings. White Player and Black Player request historical data from toby.tribychess.org. For offline use, provide a White History File or Black History File and a Game Date. See the upstream README for the file format.
 
 ## Nibbler
 

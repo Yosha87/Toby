@@ -1,7 +1,7 @@
 # Complete macOS build instructions
 
 Original Toby: https://github.com/Yosha87/Toby (AGPL-3.0).
-This release uses upstream `c3d2336b71eefb28a9cc3cb60aa4dcce0b5c775c` and adds the changes listed in CHANGES.md.
+This release uses upstream `59a069aa00f746fec18f80a26af9df9d34526084` and adds the changes listed in CHANGES.md.
 Run the following from the Toby repository root, which includes the `macos/` directory and `macos_entry.py`.
 
 ## Start on a fresh Mac — explicit consent for every installation
@@ -38,7 +38,7 @@ Advanced users with Python 3.12+ may invoke `python3.12 macos/scripts/build.py` 
 The build script performs these steps:
 
 1. Verifies the small network/calibration files against the hashes listed in `HASHES`.
-2. If `nets/toby2_b.pt` is absent, downloads the official Toby 2.2 Linux-light archive named in `https://toby.tribychess.org/toby_manifest.json`, checks its archive SHA-256, extracts only B, and checks B's published SHA-256.
+2. If `nets/toby2_b.pt` is absent, downloads the official Toby 2.3 Linux-light archive named in `https://toby.tribychess.org/toby_manifest.json`, checks its archive SHA-256, extracts only B, and checks B's published SHA-256.
 3. If BT3 is absent, downloads it from `https://storage.lczero.org/files/networks-contrib/BT3-768x15x24h-swa-2790000.pb.gz` and checks its SHA-256. If direct storage access is refused, it downloads and verifies the official Toby Linux-full archive from the same manifest and extracts only BT3. This fallback downloads approximately 3.7 GB; supplying verified existing assets avoids it.
 4. With separate confirmations, installs portable CPython 3.12.15 under `.build/macos/python`, creates a venv, and proposes each missing exact version in `macos/requirements-lock.txt` (including PyTorch 2.7.1, NumPy 2.2.6, chess 1.11.2 and PyInstaller 6.22.3).
 5. After consent, downloads Lc0 tag `v0.32.1`, builds its unmodified source with Metal enabled and CUDA/BLAS/ONNX/ISPC/tests disabled, then ad-hoc signs it. Abseil is fetched separately after consent and checked against its upstream hash-pinned wrap file. Meson runs with `--wrap-mode=nodownload`, so it cannot install hidden build dependencies.
@@ -51,8 +51,8 @@ Outputs:
 
 ```text
 dist/macos/Toby Chess/                         portable directory
-dist/macos/Toby-2.2-macOS-Accurate-arm64.zip
-dist/macos/Toby-2.2-macOS-Accurate-arm64.pkg
+dist/macos/Toby-2.3-macOS-Accurate-arm64.zip
+dist/macos/Toby-2.3-macOS-Accurate-arm64.pkg
 dist/macos/SHA256SUMS.txt
 ```
 
@@ -117,8 +117,8 @@ This checks both SHA-256 sums, the ZIP CRC, the installer metadata and the conte
 Inspect the installer without installing it:
 
 ```bash
-pkgutil --payload-files dist/macos/Toby-2.2-macOS-Accurate-arm64.pkg
-pkgutil --expand-full dist/macos/Toby-2.2-macOS-Accurate-arm64.pkg .build/installer-inspection
+pkgutil --payload-files dist/macos/Toby-2.3-macOS-Accurate-arm64.pkg
+pkgutil --expand-full dist/macos/Toby-2.3-macOS-Accurate-arm64.pkg .build/installer-inspection
 (cd dist/macos && shasum -a 256 -c SHA256SUMS.txt)
 ```
 

@@ -1,6 +1,6 @@
-# Changes relative to upstream Windows/Linux Toby 2.2
+# Changes relative to upstream Windows/Linux Toby 2.3
 
-Original repository: https://github.com/Yosha87/Toby. Baseline `c3d2336b71eefb28a9cc3cb60aa4dcce0b5c775c`; local version `2.2-macos.2`. The complete Git diff shows the changes.
+Original repository: https://github.com/Yosha87/Toby. Baseline `59a069aa00f746fec18f80a26af9df9d34526084`; local version `2.3-macos.2`. The complete Git diff shows the changes.
 
 | Area | Original Windows/Linux version | macOS port |
 |---|---|---|
@@ -20,7 +20,7 @@ Original repository: https://github.com/Yosha87/Toby. Baseline `c3d2336b71eefb28
 | GUI profiles | Upstream Nibbler output support | Standard, Accurate, human-play and Nibbler starter scripts |
 | Documentation | Upstream README/BUILD/NOTICE | macOS build, six-GUI installation guide, architecture, measured tests and fork instructions |
 
-## Toby 2.2 evaluation
+## Toby 2.3 evaluation
 
 The upstream `toby2_accurate.json` specifies:
 
@@ -31,6 +31,8 @@ The upstream `toby2_accurate.json` specifies:
 The upstream Standard recipe keeps the B network and Stockfish evaluations without the additional Lc0/head path. Source: upstream BUILD.md, nets/toby2_accurate.json, toby2.LeelaInputs/Toby2Search and toby_uci.t2_leela.
 
 ## Changes since 2.0 and acceptance rules
+
+- Toby 2.3 uses player history and clock information when provided. The macOS package includes toby_players.py and tests the new options using a local history file.
 
 - B, Accurate-head, level-head, calibration and BT3 bytes/hashes are unchanged.
 - Stockfish V3 divides the same 400,000 nodes over three searches. C7 corrects per-move win/draw/loss estimates for all time controls except Bullet. The UCI options include Bullet, Lichess Bullet and Temperature.

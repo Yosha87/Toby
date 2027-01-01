@@ -20,7 +20,7 @@ REPO = Path(__file__).resolve().parents[2]
 WORK = REPO / '.build/macos'
 OUT = REPO / 'dist/macos'
 BUNDLE = OUT / 'Toby Chess'
-UPSTREAM_VERSION = '2.2'
+UPSTREAM_VERSION = '2.3'
 VERSION = f'{UPSTREAM_VERSION}-macos.2'
 ARTIFACT = f'Toby-{UPSTREAM_VERSION}-macOS-Accurate-arm64'
 CONSENT = dependencies.Consent()
@@ -125,7 +125,7 @@ def freeze(args):
     leela,leela_source=lc0(args);sf,sf_source=stockfish(args)
     cmd=[python,'-m','PyInstaller','--noconfirm','--clean','--onedir','--name','toby','--target-arch','arm64',
          '--distpath',WORK/'frozen','--workpath',WORK/'pyinstaller','--specpath',WORK,'--paths',REPO,'--paths',REPO/'toby2net']
-    for m in ['toby_uci','toby2','leela_torch','model','encode','leela_feats','levelgen','levelhead','corrector','wdl_endgame_p1']:cmd+=['--hidden-import',m]
+    for m in ['toby_uci','toby2','toby_players','leela_torch','model','encode','leela_feats','levelgen','levelhead','corrector','wdl_endgame_p1']:cmd+=['--hidden-import',m]
     for m in ['matplotlib','tkinter','IPython','pytest','onnx','onnxruntime','scipy','maia3','huggingface_hub','tensorboard']:cmd+=['--exclude-module',m]
     for m in ['torch','numpy','chess']:cmd+=['--copy-metadata',m]
     cmd+=[REPO/'macos_entry.py']
@@ -168,7 +168,7 @@ for d in m.distributions():
     shutil.copy2(pylicense,licenses/'Python-LICENSE.txt')
     run(['/usr/bin/codesign','--verify','--strict',BUNDLE/'toby'])
 
-def package():
+def prepare_bundle():
     assert (BUNDLE/'toby').is_file()
     for f in ['LICENSE','NOTICE.md']:shutil.copy2(REPO/f,BUNDLE/f)
     shutil.copytree(REPO/'macos/docs',BUNDLE/'docs',dirs_exist_ok=True)
@@ -184,6 +184,10 @@ def package():
               'installer_location':'/Applications/Toby Chess','notarized':False,
               'assets':{name:sha(BUNDLE/'nets'/name) for name in HASHES},'lc0_sha256':sha(BUNDLE/'lc0/lc0')}
     (BUNDLE/'BUILD-MANIFEST.json').write_text(json.dumps(manifest,indent=2)+'\n')
+
+
+def package():
+    prepare_bundle()
     archive=OUT / (ARTIFACT + '.zip')
     run(['/usr/bin/ditto','-c','-k','--keepParent',BUNDLE,archive])
     payload=WORK/'installer-payload'
