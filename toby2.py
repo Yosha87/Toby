@@ -926,24 +926,58 @@ def blunder_penalty(logp, legal, values, E, cadence, spec):
     return lq.astype(np.asarray(logp).dtype), beta
 
 
-# Blitz, 2150 and above: the network expects too few losing moves (World Blitz 2026, 262,000 moves: 3.2 % of the moves lost 20 points of expected
-# score or more, 2.2 % expected). Numbers and ramp chosen there, tested on other blitz events: nn/players/NEXT_VERSION.md (development repository).
-BLITZ_FROM, BLITZ_FULL, BLITZ_LOGP, BLITZ_LOSS, BLITZ_BIG = 2150.0, 2300.0, 0.06, 0.016, 0.242
-BLITZ_MOVE, BLITZ_CAP = 11, 40.0   # (nothing gained in the opening; the loss counted stops at 40 points, else the biggest blunders get too much)
+# ---- The clock and the losing moves (2.3)
+# The network expects too few losing moves when time is short (World Blitz 2026, 262,000 moves: 3.2 % of the moves lost 20 points of expected score
+# or more, 2.2 % expected). log p'(m) = (1 + s a) log p(m) + s (b L / 10 + c [L > 5]), L = the points of expected score the move loses (40 at most),
+# and each of a, b, c = (constant) + (constant) x exp(-mover's clock / scale). "unknown": the same at every clock, when the clock is not given.
+# s = 0 at the first rating of "ramp", 1 from the second (None: every rating). Moves 1-10: unchanged. Classical: nothing gained, left alone.
+# How each number was fitted and tested: nn/players/NEXT_VERSION.md and nn/clock_maia/RESULTS.md (development repository).
+LOSING = {
+    "blitz": {"ramp": (2150.0, 2300.0), "scale": 10.0, "known": (0.0625, 0.1395, 0.169, -0.0315, 0.304, 0.2275), "unknown": (0.06, 0.16, 0.242)},
+    "rapid": {"ramp": (2150.0, 2300.0), "scale": 30.0, "known": (0.006, -0.1045, 0.0575, 0.041, 0.48, 0.2605), "unknown": None},
+    "bullet": {"ramp": None, "scale": 10.0, "known": (-0.131, 0.127, 0.227, -0.14, -0.108, -0.223), "unknown": (-0.234, 0.11, 0.228)},
+}
+LOSING_MOVE, LOSING_CAP = 11, 40.0
+CLOCK_NET_BELOW = {"bullet": 9999.0, "blitz": 2150.0, "rapid": 2150.0, "classical": 0.0}   # the network itself reads the clocks below this rating
+# The W/D/L shown: W' ~ W exp(s), D' ~ D exp(-c |s|), L' ~ L exp(-s), s = a log((mover's clock + k) / (opponent's clock + k)); cadence: (k, a, c)
+CLOCK_WDL = {"blitz": (16.0, 0.207, 2.649), "rapid": (80.0, 0.269, 0.0)}
 
 
-def blitz_blunders(logp, legal, values, E, cadence, move):
-    """log p'(m) = (1 + 0.06 s) log p(m) + s (0.016 L + 0.242 [L > 5]), L = the points of expected score the move loses (40 at most), s = 0 at 2150, 1 from 2300.
-    -> (log p', s). Moves 1-10, another cadence, a lower rating or no values: unchanged."""
-    s = min(max((E - BLITZ_FROM) / (BLITZ_FULL - BLITZ_FROM), 0.0), 1.0) if cadence == "blitz" and move >= BLITZ_MOVE else 0.0
-    if s <= 0.0 or not values:
+def network_reads_clock(cadence, E):
+    """Whether the clocks are given to the network for this game: in bullet, and in blitz and rapid below 2150 (above, its first choice gets no better)."""
+    return E < CLOCK_NET_BELOW[cadence]
+
+
+def losing_moves(logp, legal, values, E, cadence, move, clock=None):
+    """The correction above; clock: the mover's seconds, or None (unknown). -> (log p', s); s = 0: unchanged."""
+    spec = LOSING.get(cadence)
+    if spec is None or move < LOSING_MOVE or not values:
         return logp, 0.0
+    s = 1.0 if spec["ramp"] is None else min(max((E - spec["ramp"][0]) / (spec["ramp"][1] - spec["ramp"][0]), 0.0), 1.0)
+    k = spec["unknown"] if clock is None else spec["known"]
+    if s <= 0.0 or k is None:
+        return logp, 0.0
+    if clock is not None:
+        x = math.exp(-max(0.0, clock) / spec["scale"])
+        k = [k[i] + k[i + 3] * x for i in range(3)]
     es = np.array([expected_score(E, values[u]) for u in legal], np.float64)
-    loss = np.minimum(es.max() - es, BLITZ_CAP)
-    lq = np.maximum(np.asarray(logp, np.float64), -12.0) * (1.0 + BLITZ_LOGP * s) + s * (BLITZ_LOSS * loss + BLITZ_BIG * (loss > 5.0))
+    loss = np.minimum(es.max() - es, LOSING_CAP)
+    lq = np.maximum(np.asarray(logp, np.float64), -12.0) * (1.0 + s * k[0]) + s * (k[1] * loss / 10.0 + k[2] * (loss > 5.0))
     lq -= lq.max()
     lq -= math.log(np.exp(lq).sum())
     return lq.astype(np.asarray(logp).dtype), s
+
+
+def clock_wdl(wdl, cadence, clock, clock_opp):
+    """(W, D, L) of the root mover, moved towards the side with more time on its clock. Clocks in seconds, None = unknown: unchanged."""
+    spec = CLOCK_WDL.get(cadence)
+    if spec is None or clock is None or clock_opp is None:
+        return tuple(wdl)
+    k, a, c = spec
+    s = a * math.log((max(0.0, clock) + k) / (max(0.0, clock_opp) + k))
+    w, d, l = wdl[0] * math.exp(s), wdl[1] * math.exp(-c * abs(s)), wdl[2] * math.exp(-s)
+    t = w + d + l
+    return (w / t, d / t, l / t) if t > 0 else tuple(wdl)
 
 
 def top_moves(legal, lp, k=3):

@@ -48,7 +48,7 @@ import toby_players  # noqa: E402
 PLAYERS = toby_players.Players(lambda text: out("info string " + text))   # option Player History: what each player already played in the position (on by default, no effect without their files or names)
 
 NAME = "Toby - The Oracle By Yosha"
-VERSION = "2.3"   # 2.3 (Yosha, 2027-01) = 2.2 + Player History (toby_players.py), more room for blunders in blitz at 2150+ (toby2.blitz_blunders), UTF-8 commands on Windows. 2.2 (Yosha, 2026-12-23) = 2.1 + the C7 per-move W/D/L correction (each evaluated move's W/D/L mapped to the network's Stockfish-informed one, every time control but Bullet; replaces the classical Y60 rule), Stockfish's three searches (values_v3) and Accurate's Leela search from 2400 only (2026-12-30). 2.1 (Yosha, 2026-12-18) = 2.0 + Time Control Bullet, Rating Source Lichess Bullet, option Temperature. 2.0: "Toby 2", version 2.0 (Yosha, 2026-11-22) = internal 2.2.2: 2.2.1 (Toby 2.2 without Toby 1.0 / Maia) + the E_A display lines (the version Siby reads in toby_manifest.json and in Toby/VERSION)
+VERSION = "2.3"   # 2.3 (Yosha, 2027-01) = 2.2 + Player History (toby_players.py), the clocks (toby2.losing_moves, clock_wdl, network_reads_clock; options White Clock / Black Clock), UTF-8 commands on Windows. 2.2 (Yosha, 2026-12-23) = 2.1 + the C7 per-move W/D/L correction (each evaluated move's W/D/L mapped to the network's Stockfish-informed one, every time control but Bullet; replaces the classical Y60 rule), Stockfish's three searches (values_v3) and Accurate's Leela search from 2400 only (2026-12-30). 2.1 (Yosha, 2026-12-18) = 2.0 + Time Control Bullet, Rating Source Lichess Bullet, option Temperature. 2.0: "Toby 2", version 2.0 (Yosha, 2026-11-22) = internal 2.2.2: 2.2.1 (Toby 2.2 without Toby 1.0 / Maia) + the E_A display lines (the version Siby reads in toby_manifest.json and in Toby/VERSION)
 
 if sys.platform == "darwin":
     VERSION += "-macos.2"
@@ -2620,16 +2620,17 @@ def ends_in_draw(b, u):
         b.pop()
 
 
+LOSING_ON = [False]   # the last answer had the losing-move correction (2.3): in bullet it already flattens the probabilities, so the draw stays at 1.0
 BULLET_TEMPERATURE = 1.2   # bullet sample of 1,869 Lichess positions (Nov-Dec 2026): T 1.2 at the draw kept top-1, improved the log-likelihood in
 # both game halves and in four rating bands of five (+0.003 to +0.068; below 1200 -0.003, n.s.), and brought the drawn blunder rate closer to real play
 
 
 def play_temperature():
     """Temperature of the drawn move (human mode only; the probabilities shown never change): option Temperature in hundredths,
-    -1 = by time control (1.2 in Bullet, 1.0 otherwise), 0 = the most likely move."""
+    -1 = by time control (1.2 in Bullet when the network answers alone, 1.0 otherwise), 0 = the most likely move."""
     t = opts.get("temperature", -1)
     if t < 0:
-        return BULLET_TEMPERATURE if opts.get("tc") == "Bullet" else 1.0
+        return BULLET_TEMPERATURE if opts.get("tc") == "Bullet" and not LOSING_ON[0] else 1.0
     return t / 100.0
 
 
@@ -2853,7 +2854,7 @@ def deepen(b, dist, t0):
             continue
         wm, dm, lm = to_wdl(*EV_LAST[u])
         if u in raw and raw[u][1] is not None:   # Y60-half: the deepened move's own view at v x deepened_scale (the shown one chose it)
-            wm, dm, lm = y60_correct(raw[u][0], raw[u][1], raw[u][2], raw[u][3], spec, scale=float(spec["deepened_scale"]))
+            wm, dm, lm = clock_shift(b, y60_correct(raw[u][0], raw[u][1], raw[u][2], raw[u][3], spec, scale=float(spec["deepened_scale"])))
         dbg_in[u], dbg_nest[u] = [wm, dm, lm], list(r)
         lc, dc, wc = to_wdl(*r)   # the next position's line is for its side to move: flipped
         w_, d_, l_ = ((1 - DEEPEN_W) * wm + DEEPEN_W * wc, (1 - DEEPEN_W) * dm + DEEPEN_W * dc, (1 - DEEPEN_W) * lm + DEEPEN_W * lc)
@@ -2898,6 +2899,7 @@ T2_PRODUCTS = ["Standard", "Accurate"]   # one product file each (toby2_standard
 # Toby, and used only when the probe passes (otherwise Standard answers, said once and in the path line). Toby 1.0 keeps its own names.
 T2_HEADS = ["Product", "On", "Off"]  # Leela head (Accurate only): Product = the product file's rule per cadence (classical on; rapid / blitz
                                      # by the sealed protocol's rule 6.3), On / Off = forced (scoring H-rb / A-FB)
+GAME_CLOCKS = [None, None]   # seconds on White's and Black's clocks for the current search (t2_clocks)
 T2_GO_INC = [None]   # the mover's increment (s) of the last 'go winc / binc', used with the GUI's clocks
 T2_VALUES_BELOW = float(os.environ.get("TOBY2_VALUES_BELOW", "0.6"))   # seconds for the move: below, B alone with its value inputs masked
 # Base time / increment when the user sets none (options Base Time = 0, Increment = -1): unknown, the masked path. Measured on 3,000 classical
@@ -2926,7 +2928,7 @@ opts.update({"move_network": "Toby 2" if (T2_WEIGHTS is not None and T2_WEIGHTS.
              "t2_candidates": os.environ.get("TOBY2_CANDIDATES", "Maia C"), "t2_device": os.environ.get("TOBY2_DEVICE", "Auto"),
              "t2_threads": int(os.environ.get("TOBY2_THREADS", "0")), "t2_move_evals": os.environ.get("TOBY2_MOVE_EVALS", "Toby 2"),
              "t2_position_eval": os.environ.get("TOBY2_POSITION_EVAL", "Toby 2"),
-             "t2_blunder_check": True, "t2_base": 0, "t2_inc": -1})
+             "t2_blunder_check": True, "t2_base": 0, "t2_inc": -1, "white_clock": -1, "black_clock": -1})
 
 
 def t2_config_path():
@@ -3267,20 +3269,32 @@ def t2_searcher():
     return T2["search"]
 
 
-def t2_side(net, child=False):
-    """B's side inputs of the current search: base / increment from the options (else the GUI's increment with its clocks), the clocks of
-    'go wtime btime' (analysis: unknown, the masked-clock path, as the training rows seen without clocks), cadence and venue.
-    child=True: those of the positions after a move (Toby 2's per-move W/D/L): the same, with the two clocks as at the root seen from
-    the side to move there (the root's opponent)."""
-    if CLOCK is not None:
-        clk, clko = CLOCK
-    else:
-        clk = clko = None
-    if child:
-        clk, clko = clko, clk
+def t2_clocks(turn):
+    """(seconds on the clock of the side to move, on the other's), or (None, None): those of 'go wtime btime', else the options White Clock and
+    Black Clock. Both are needed."""
+    w, b = GAME_CLOCKS
+    if w is None or b is None:
+        return None, None
+    return (w, b) if turn == chess.WHITE else (b, w)
+
+
+def t2_side(net, E, turn):
+    """B's side inputs for the moves of the side to move (strength E): cadence and venue, plus base time, increment and both clocks when the clocks are
+    known and the network reads them at this time control and rating (toby2.network_reads_clock, 2.3); otherwise unknown, the masked path of
+    the training rows seen without clocks. (Base time without the clocks made bullet worse: not given alone.)"""
+    cad = _T2MOD.TIME_CONTROL_CADENCE[opts["tc"]]
+    clk, clko = t2_clocks(turn)
+    if clk is None or not _T2MOD.network_reads_clock(cad, E):
+        return net.side_inputs(None, None, None, None, cad, venue())
     base = float(opts["t2_base"]) if opts["t2_base"] else None
-    inc = float(opts["t2_inc"]) if opts["t2_inc"] >= 0 else (T2_GO_INC[0] if CLOCK is not None else None)
-    return net.side_inputs(base, inc, clk, clko, _T2MOD.TIME_CONTROL_CADENCE[opts["tc"]], venue())
+    inc = float(opts["t2_inc"]) if opts["t2_inc"] >= 0 else T2_GO_INC[0]
+    return net.side_inputs(base, inc, clk, clko, cad, venue())
+
+
+def t2_side_wdl(net):
+    """Those of Toby 2's W/D/L (the positions after a move, and the network alone): clocks unknown; the shown W/D/L is moved by the clocks
+    afterwards (toby2.clock_wdl), which the network's own W/D/L does badly (bullet: 9 points too much for the side to move)."""
+    return net.side_inputs(None, None, None, None, _T2MOD.TIME_CONTROL_CADENCE[opts["tc"]], venue())
 
 
 def t2_queue_body(c):
@@ -3296,7 +3310,7 @@ def t2_queue_body(c):
     src = opts["t2_candidates"]
     if src == "Maia C" and maia_ft is None:
         src = "Network"
-    S.next_body = (c, E, opp[0] if opp else E, t2_side(net), src)
+    S.next_body = (c, E, opp[0] if opp else E, t2_side(net, E, c.turn), src)
 
 
 T2_BODY_PREFETCH = os.environ.get("TOBY2_BODY_PREFETCH", "1") != "0"   # Deepening's body pipelining (output-identical; 0 = off, for checks)
@@ -3361,7 +3375,7 @@ def _search_t2(b, E, opp, t0, emit_, movetime):
         return None
     Eo = opp[0] if opp else E
     mode = opts["tc"]
-    side = t2_side(net)
+    side = t2_side(net, E, b.turn)
     values = movetime is None or movetime >= T2_VALUES_BELOW
     src = opts["t2_candidates"]
     if src == "Maia C":
@@ -3389,7 +3403,7 @@ def _search_t2(b, E, opp, t0, emit_, movetime):
     _EVPRE[0] = pre
     kids = None
     if want_t2:   # Toby 2's per-move W/D/L: network B on the positions after the moves (batch during the Stockfish complements)
-        kids = T2Children(S, b, E, Eo, t2_side(net, child=True), boost=t2_child_threads(net) if pre is None else None)
+        kids = T2Children(S, b, E, Eo, t2_side_wdl(net), boost=t2_child_threads(net) if pre is None else None)
     if T2_PROVISIONAL and values and S.eng is not None and opts.get("provisional", True) and not getattr(_MUTE, "on", False) \
             and CLOCK is None and not stop_flag.is_set():   # 2.2.1: network B alone at once (stage 1, final 0), then the full answer
         # as before; never for a clocked game move (go wtime / btime: Siby reads only bestmove there, and it would spend the clock)
@@ -3543,10 +3557,11 @@ def t2_provisional(S, b, E, Eo, net, t0, emit_):
     the final block is exactly the one 2.2 prints. Kept in T2["prov"]: the move played if a stop comes before the full answer."""
     saved = (list(ROOT_LAST), set(LISTED), dict(PRIOR))
     try:
-        r = S.run(b, E, Eo, t2_side(net), source="Network", values=False)
+        r = S.run(b, E, Eo, t2_side_wdl(net), source="Network", values=False)   # (clocks unknown, for its W/D/L; the full answer reads them)
         t2_player_history(b, r)
         dist = {u: float(math.exp(lp)) for u, lp in zip(r["legal"], r["logp"])}
         l_, d_, w_ = (float(x) for x in r["wdl"])
+        w_, d_, l_ = clock_shift(b, (w_, d_, l_))
         PRIOR.clear()
         PRIOR.update(dist)
         emit_(1, dist, {}, {}, None, 1, t0, True, None, (w_ - l_, d_))
@@ -3583,6 +3598,11 @@ def t2_child_threads(net):
     th = opts["t2_threads"] or (2 if n_cores() >= 4 else 1)
     k = T2_CHILD_THREADS or int(max(th, min(8, usable_cores() - 2)))
     return k if k > th else None
+
+
+def clock_shift(b, wdl):
+    """(W, D, L) of the side to move in b, moved by the two clocks when they are known (toby2.clock_wdl)."""
+    return _T2MOD.clock_wdl(wdl, _T2MOD.TIME_CONTROL_CADENCE[opts["tc"]], *t2_clocks(b.turn))
 
 
 class T2Children:
@@ -3674,6 +3694,7 @@ class T2Children:
                 if v_m is not None:   # a child without a value keeps its raw W/D/L (it is still counted)
                     W, D, L = y60_correct((W, D, L), v_m, self.Eo, self.E, spec)
                 y60[u] = [float(W), float(D), float(L)]
+            W, D, L = clock_shift(self.b, (W, D, L))
             evals[u] = (W - L, D)
             p = dist[u]
             tot += p
@@ -3811,17 +3832,20 @@ def _search_t2_answer(S, b, E, Eo, opp, side, src, values, leela, want_head, why
         spec = cfg["blunder_penalty"] if r["path"].get("head") == "on" else cfg.get("blunder_penalty_head_off", cfg["blunder_penalty"])
         r["logp"], beta = _T2MOD.blunder_penalty(r["logp"], r["legal"], r["values"], E, cad, spec)
         r["path"]["blunder_penalty"] = f"beta {beta:.4f}" if beta > 0 else "off for this cadence / rating"
-    if r.get("values"):   # blitz at 2150+, from move 11: more room for the losing moves (toby2.blitz_blunders)
-        r["logp"], strength = _T2MOD.blitz_blunders(r["logp"], r["legal"], r["values"], E, _T2MOD.TIME_CONTROL_CADENCE[mode], b.fullmove_number)
+    LOSING_ON[0] = False
+    if r.get("values"):   # more room for the losing moves, by the mover's clock when it is known (toby2.losing_moves)
+        r["logp"], strength = _T2MOD.losing_moves(r["logp"], r["legal"], r["values"], E, _T2MOD.TIME_CONTROL_CADENCE[mode], b.fullmove_number, t2_clocks(b.turn)[0])
         if strength > 0:
-            r["path"]["blitz_blunders"] = f"strength {strength:.2f}"
+            LOSING_ON[0] = True
+            r["path"]["losing_moves"] = f"strength {strength:.2f}"
     t2_player_history(b, r)
     if T2_SF_THREADS != 1:
         r["path"]["sf_threads"] = f"{T2_SF_THREADS} (NOT the values recipe: development only)"
     if T2.get("accurate_unavailable"):
         r["path"].update(requested="Toby 2 Accurate", accurate_unavailable=T2["accurate_unavailable"])
     r["path"].update(product=cfg["product"] if cfg else "none (no product file)", config_sha256=cfg["config_sha256"][:16] if cfg else "-",
-                     cadence=_T2MOD.TIME_CONTROL_CADENCE[mode], clock="game clocks" if CLOCK is not None else "cadence only")
+                     cadence=_T2MOD.TIME_CONTROL_CADENCE[mode], clock="unknown" if t2_clocks(b.turn)[0] is None else "{:g} {:g}, read by {}".format(
+                         *t2_clocks(b.turn), "the network" if _T2MOD.network_reads_clock(_T2MOD.TIME_CONTROL_CADENCE[mode], E) else "the corrections" if _T2MOD.TIME_CONTROL_CADENCE[mode] in _T2MOD.LOSING else "nothing"))
     if want_head and leela is None:
         r["path"].update(head="off", leela=f"unavailable: {why}")
     elif not want_head:
@@ -3830,6 +3854,8 @@ def _search_t2_answer(S, b, E, Eo, opp, side, src, values, leela, want_head, why
         out(f"info string Toby 2 Accurate: Leela search {r['path']['leela']}: network B with Stockfish values answers (head off)")
         t2_leela_failed(r["path"]["leela"])
     l_, d_, w_ = (float(x) for x in r["wdl"])
+    if not _T2MOD.network_reads_clock(_T2MOD.TIME_CONTROL_CADENCE[mode], E):   # (else the network has already counted the clocks)
+        w_, d_, l_ = clock_shift(b, (w_, d_, l_))
     net_root = (w_ - l_, d_)
     ev2 = rev2 = kinfo = None
     if kids is not None and r["values"] is not None and not stop_flag.is_set():   # Toby 2's per-move W/D/L (2.0.2)
@@ -3934,7 +3960,7 @@ def t2_fallback_answer(b, legal, t0, infinite=False):
             raise RuntimeError(T2.get("error") or "network B unavailable")
         E, opp = side_ratings(b)
         S = t2_searcher()
-        r = S.run(b, E, opp[0] if opp else E, t2_side(net), source="Network", values=False)
+        r = S.run(b, E, opp[0] if opp else E, t2_side(net, E, b.turn), source="Network", values=False)
         t2_player_history(b, r)
         dist = {u: float(math.exp(lp)) for u, lp in zip(r["legal"], r["logp"])}
         if stop_flag.is_set():
@@ -4818,6 +4844,8 @@ def uci_options():
         out(f"option name Human Blunder Check type check default {'true' if opts['t2_blunder_check'] else 'false'}")
         out(f"option name Base Time type spin default {opts['t2_base']} min 0 max 36000")
         out(f"option name Increment type spin default {opts['t2_inc']} min -1 max 600")
+        out("option name White Clock type spin default -1 min -1 max 36000")   # analysis: seconds left at the position on the board, -1 = unknown
+        out("option name Black Clock type spin default -1 min -1 max 36000")
     out(f"option name Temperature type spin default {opts['temperature']} min -1 max 300")
     out("option name Player History type check default true")   # toby_players.py: no effect until the interface gives one file of past games per player
     out("option name White History File type string default <empty>")
@@ -4955,6 +4983,11 @@ def set_option(t):
         opts["t2_base"] = max(0, int(float(val)))
     elif nm == "Increment":
         opts["t2_inc"] = max(-1, int(float(val)))
+    elif nm in ("White Clock", "Black Clock"):
+        try:
+            opts[nm.lower().replace(" ", "_")] = max(-1.0, float(val))
+        except ValueError:
+            opts[nm.lower().replace(" ", "_")] = -1
     elif nm == "Temperature":
         opts["temperature"] = max(-1, min(300, int(float(val))))
     elif nm == "Player History":
@@ -5063,6 +5096,8 @@ def main():
             stop_flag.clear()
             mt = time_budget(t, board.turn)
             CLOCK = go_clock(t, board.turn)
+            GAME_CLOCKS[:] = [CLOCK[board.turn != c_] for c_ in (chess.WHITE, chess.BLACK)] if CLOCK is not None else \
+                [opts[k_] if opts[k_] >= 0 else None for k_ in ("white_clock", "black_clock")]
             try:
                 _ik = "winc" if board.turn == chess.WHITE else "binc"
                 T2_GO_INC[0] = float(t[t.index(_ik) + 1]) / 1000 if _ik in t else None
