@@ -47,8 +47,8 @@ more in rapid and blitz. Option `Player History`, on by default; without names n
 blunders as often as they really happen (it expected about a third too few of the serious ones).
 
 Toby also reads the clocks. Short of time, players miss more and lose won games: the predicted moves follow in bullet, blitz and rapid, and
-the win / draw / loss in every time control. In bullet, it finds 1.6 more moves in 100 than version 2.2. Without the clocks, nothing changes
-outside bullet.
+the win / draw / loss in every time control. In bullet, from move 11, it finds 1.6 (± 0.7) more moves in 100 than version 2.2. Without the
+clocks, this part only changes bullet.
 
 **New in 2.2:** steadier evaluations. The position's win / draw / loss is the mean of its moves' win / draw / loss, weighted by how
 likely each move is. Each move's own evaluation comes from the network alone (Stockfish is not run move by move), and it drifted:
