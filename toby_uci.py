@@ -3278,6 +3278,11 @@ def t2_clocks(turn):
     return (w, b) if turn == chess.WHITE else (b, w)
 
 
+def t2_increment():
+    """The increment in seconds: the option Increment, else that of 'go winc binc', or None."""
+    return float(opts["t2_inc"]) if opts["t2_inc"] >= 0 else T2_GO_INC[0]
+
+
 def t2_side(net, E, turn):
     """B's side inputs for the moves of the side to move (strength E): cadence and venue, plus base time, increment and both clocks when the clocks are
     known and the network reads them at this time control and rating (toby2.network_reads_clock, 2.3); otherwise unknown, the masked path of
@@ -3287,7 +3292,7 @@ def t2_side(net, E, turn):
     if clk is None or not _T2MOD.network_reads_clock(cad, E):
         return net.side_inputs(None, None, None, None, cad, venue())
     base = float(opts["t2_base"]) if opts["t2_base"] else None
-    inc = float(opts["t2_inc"]) if opts["t2_inc"] >= 0 else T2_GO_INC[0]
+    inc = t2_increment()
     return net.side_inputs(base, inc, clk, clko, cad, venue())
 
 
@@ -3602,7 +3607,7 @@ def t2_child_threads(net):
 
 def clock_shift(b, wdl):
     """(W, D, L) of the side to move in b, moved by the two clocks when they are known (toby2.clock_wdl)."""
-    return _T2MOD.clock_wdl(wdl, _T2MOD.TIME_CONTROL_CADENCE[opts["tc"]], *t2_clocks(b.turn))
+    return _T2MOD.clock_wdl(wdl, _T2MOD.TIME_CONTROL_CADENCE[opts["tc"]], *t2_clocks(b.turn), t2_increment())
 
 
 class T2Children:
@@ -3834,7 +3839,7 @@ def _search_t2_answer(S, b, E, Eo, opp, side, src, values, leela, want_head, why
         r["path"]["blunder_penalty"] = f"beta {beta:.4f}" if beta > 0 else "off for this cadence / rating"
     LOSING_ON[0] = False
     if r.get("values"):   # more room for the losing moves, by the mover's clock when it is known (toby2.losing_moves)
-        r["logp"], strength = _T2MOD.losing_moves(r["logp"], r["legal"], r["values"], E, _T2MOD.TIME_CONTROL_CADENCE[mode], b.fullmove_number, t2_clocks(b.turn)[0])
+        r["logp"], strength = _T2MOD.losing_moves(r["logp"], r["legal"], r["values"], E, _T2MOD.TIME_CONTROL_CADENCE[mode], b.fullmove_number, t2_clocks(b.turn)[0], t2_increment())
         if strength > 0:
             LOSING_ON[0] = True
             r["path"]["losing_moves"] = f"strength {strength:.2f}"

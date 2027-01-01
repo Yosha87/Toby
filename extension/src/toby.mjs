@@ -224,14 +224,20 @@ export const PENDULE = {
     bullet: { rampe: null, echelle: 10, connue: [-0.131, 0.127, 0.227, -0.14, -0.108, -0.223], inconnue: [-0.234, 0.11, 0.228] },
   },
   reseauSous: { bullet: 9999, blitz: 2150, rapid: 2150, classical: 0 },
-  wdl: { blitz: [16, 0.207, 2.649], rapid: [80, 0.269, 0] },
+  partIncrement: { bullet: 0.5 },   // share of that correction when the game has an increment
+  wdl: {   // [with an increment, without]
+    bullet: [[4, 0.7, 2.085], [0.25, 2.383, 0.896]], blitz: [[32, 0.301, 1.49], [1, 1.142, 0.23]],
+    rapid: [[160, 0.324, 0.004], [5, 0.812, 0.925]], classical: [[600, 0.211, 0.066], [600, 0.211, 0.066]],
+  },
+  wdlMax: 4,
 };
 export const reseauLitPendule = (cadence, E) => E < PENDULE.reseauSous[cadence];
 /** More room for the losing moves, by the clock of the side to move when it is known (toby2.losing_moves); from move 11. */
-export function gaffes(logp, legal, valeurs, E, cadence, coup, clk = null) {
+export function gaffes(logp, legal, valeurs, E, cadence, coup, clk = null, inc = null) {
   const g = PENDULE.gaffes[cadence], su = connu(clk);
   if (!g || coup < 11 || !valeurs) return logp;
-  const s = g.rampe ? Math.min(Math.max((E - g.rampe[0]) / (g.rampe[1] - g.rampe[0]), 0), 1) : 1;
+  let s = g.rampe ? Math.min(Math.max((E - g.rampe[0]) / (g.rampe[1] - g.rampe[0]), 0), 1) : 1;
+  if (inc) s *= PENDULE.partIncrement[cadence] ?? 1;
   let k = su ? g.connue : g.inconnue;
   if (s <= 0 || !k) return logp;
   if (su) { const x = Math.exp(-Math.max(0, clk) / g.echelle); k = [0, 1, 2].map(i => k[i] + k[i + 3] * x); }
@@ -242,7 +248,8 @@ export function gaffes(logp, legal, valeurs, E, cadence, coup, clk = null) {
 export function decalerWdl(wdl, cadence, horloge) {
   const p = PENDULE.wdl[cadence];
   if (!p || !horloge || !connu(horloge.clk) || !connu(horloge.clko)) return wdl;
-  const [k, a, c] = p, s = a * Math.log((Math.max(0, horloge.clk) + k) / (Math.max(0, horloge.clko) + k));
+  const inc = horloge.inc ?? null, [k, a, c] = p[inc === 0 || (inc === null && cadence === 'bullet') ? 1 : 0];
+  const s = PENDULE.wdlMax * Math.tanh(a * Math.log((Math.max(0, horloge.clk) + k) / (Math.max(0, horloge.clko) + k)) / PENDULE.wdlMax);
   const r = [wdl[0] * Math.exp(s), wdl[1] * Math.exp(-c * Math.abs(s)), wdl[2] * Math.exp(-s)], t = r[0] + r[1] + r[2];
   return t > 0 ? r.map(x => x / t) : wdl;
 }
@@ -318,11 +325,11 @@ export async function creerToby(ort, corps, tetes, config, options = {}, options
   }
 
   /** Final distribution: blunder penalty (classical), room for the losing moves (the others), most likely move. */
-  async function distribution(prep, valeurs, clk = null) {
+  async function distribution(prep, valeurs, clk = null, inc = null) {
     const r = await tetes_(prep, valeurs);
     const spec = prep.cadence === 'classical' ? config.blunder_penalty?.classical : null;
     const pen = penaliser(r.logp, prep.legal, valeurs, prep.E, spec);
-    pen.logp = gaffes(pen.logp, prep.legal, valeurs, prep.E, prep.cadence, prep.fen.fullmoves, clk);
+    pen.logp = gaffes(pen.logp, prep.legal, valeurs, prep.E, prep.cadence, prep.fen.fullmoves, clk, inc);
     const i = pen.logp.indexOf(Math.max(...pen.logp));
     return { legal: prep.legal, logp_tete: r.logp, logp: pen.logp, wdl: r.wdl, beta: pen.beta, coup: prep.legal[i] };
   }
@@ -475,7 +482,7 @@ export async function analyser(toby, sf, fen, coups, E, Eo, cadence = 'classical
   }
   if (cands.length >= 2) for (const [u, cp] of Object.entries(await sf.etendre(fenSf, cands, recette.approfondi, garder))) if (u in v) v[u] = cp;
   const t2 = Date.now();
-  const d = await toby.distribution(prep, v, horloge ? horloge.clk : null);
+  const d = await toby.distribution(prep, v, horloge ? horloge.clk : null, horloge ? horloge.inc : null);
   if (options.joueur) {   // player history (history.mjs): { move: weighted past games of the player to move in this position }
     d.logp = mix(prep.legal, d.logp, options.joueur);
     d.coup = prep.legal[d.logp.indexOf(Math.max(...d.logp))];

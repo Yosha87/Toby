@@ -4,11 +4,11 @@ import { gaffes, decalerWdl, reseauLitPendule } from '../src/toby.mjs';
 import { clocksFor, cadenceOf, timeOf } from '../src/players.mjs';
 const ref = JSON.parse(readFileSync(process.argv[2])); let bad = 0, worst = 0, changed = 0;
 const ok = (c, t) => { if (!c) { bad++; console.log('FAIL', t); } };
-for (const [M, lp, v, E, cad, move, clk, q, reads] of ref.L) {
-  const r = gaffes(lp, M, v, E, cad, move, clk); r.forEach((x, i) => { worst = Math.max(worst, Math.abs(x - q[i])); }); if (r !== lp) changed++;
+for (const [M, lp, v, E, cad, move, clk, inc, q, reads] of ref.L) {
+  const r = gaffes(lp, M, v, E, cad, move, clk, inc); r.forEach((x, i) => { worst = Math.max(worst, Math.abs(x - q[i])); }); if (r !== lp) changed++;
   ok(reseauLitPendule(cad, E) === reads, 'network reads');
 }
-for (const [w, cad, clk, clko, q] of ref.W) decalerWdl(w, cad, { clk, clko }).forEach((x, i) => { worst = Math.max(worst, Math.abs(x - q[i])); });
+for (const [w, cad, clk, clko, inc, q] of ref.W) decalerWdl(w, cad, { clk, clko, inc }).forEach((x, i) => { worst = Math.max(worst, Math.abs(x - q[i])); });
 console.log(`largest difference ${worst.toExponential(1)} (${changed} of ${ref.L.length} distributions changed)`); ok(worst < 1e-9, 'same numbers as the engine'); ok(changed > 100, 'the correction is used');
 const st = { moves: ['e2e4', 'e7e5', 'g1f3'], ahead: ['b8c6', 'f1b5'], clocks: [null, 178, 175, 170], aheadClocks: [168, 165], tags: [['TimeControl', '180+2']] };
 const c = (m, w, s = st) => { const x = clocksFor(s, m, w); return x && [x.clk, x.clko].join(' '); };

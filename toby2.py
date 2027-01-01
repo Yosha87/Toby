@@ -938,9 +938,13 @@ LOSING = {
     "bullet": {"ramp": None, "scale": 10.0, "known": (-0.131, 0.127, 0.227, -0.14, -0.108, -0.223), "unknown": (-0.234, 0.11, 0.228)},
 }
 LOSING_MOVE, LOSING_CAP = 11, 40.0
+LOSING_INC = {"bullet": 0.5}   # share of the correction when the game has an increment (2+1: fewer moves thrown away)
 CLOCK_NET_BELOW = {"bullet": 9999.0, "blitz": 2150.0, "rapid": 2150.0, "classical": 0.0}   # the network itself reads the clocks below this rating
-# The W/D/L shown: W' ~ W exp(s), D' ~ D exp(-c |s|), L' ~ L exp(-s), s = a log((mover's clock + k) / (opponent's clock + k)); cadence: (k, a, c)
-CLOCK_WDL = {"blitz": (16.0, 0.207, 2.649), "rapid": (80.0, 0.269, 0.0)}
+# The W/D/L shown: W' ~ W exp(s), D' ~ D exp(-c |s|), L' ~ L exp(-s), s = a log((mover's clock + k) / (opponent's clock + k)), kept within
+# +- CLOCK_WDL_MAX (smoothly). cadence: (k, a, c) with an increment, (k, a, c) without: short of time costs far more without one.
+CLOCK_WDL = {"bullet": ((4.0, 0.700, 2.085), (0.25, 2.383, 0.896)), "blitz": ((32.0, 0.301, 1.490), (1.0, 1.142, 0.230)),
+             "rapid": ((160.0, 0.324, 0.004), (5.0, 0.812, 0.925)), "classical": ((600.0, 0.211, 0.066),) * 2}
+CLOCK_WDL_MAX = 4.0
 
 
 def network_reads_clock(cadence, E):
@@ -948,12 +952,14 @@ def network_reads_clock(cadence, E):
     return E < CLOCK_NET_BELOW[cadence]
 
 
-def losing_moves(logp, legal, values, E, cadence, move, clock=None):
-    """The correction above; clock: the mover's seconds, or None (unknown). -> (log p', s); s = 0: unchanged."""
+def losing_moves(logp, legal, values, E, cadence, move, clock=None, inc=None):
+    """The correction above; clock: the mover's seconds, inc: the increment, or None (unknown). -> (log p', s); s = 0: unchanged."""
     spec = LOSING.get(cadence)
     if spec is None or move < LOSING_MOVE or not values:
         return logp, 0.0
     s = 1.0 if spec["ramp"] is None else min(max((E - spec["ramp"][0]) / (spec["ramp"][1] - spec["ramp"][0]), 0.0), 1.0)
+    if inc:
+        s *= LOSING_INC.get(cadence, 1.0)
     k = spec["unknown"] if clock is None else spec["known"]
     if s <= 0.0 or k is None:
         return logp, 0.0
@@ -968,13 +974,14 @@ def losing_moves(logp, legal, values, E, cadence, move, clock=None):
     return lq.astype(np.asarray(logp).dtype), s
 
 
-def clock_wdl(wdl, cadence, clock, clock_opp):
-    """(W, D, L) of the root mover, moved towards the side with more time on its clock. Clocks in seconds, None = unknown: unchanged."""
+def clock_wdl(wdl, cadence, clock, clock_opp, inc=None):
+    """(W, D, L) of the root mover, moved towards the side with more time on its clock. Clocks in seconds, None = unknown: unchanged.
+    inc: the increment; None (unknown) counts as none in bullet, as one in the other time controls."""
     spec = CLOCK_WDL.get(cadence)
     if spec is None or clock is None or clock_opp is None:
         return tuple(wdl)
-    k, a, c = spec
-    s = a * math.log((max(0.0, clock) + k) / (max(0.0, clock_opp) + k))
+    k, a, c = spec[1 if inc == 0 or (inc is None and cadence == "bullet") else 0]
+    s = CLOCK_WDL_MAX * math.tanh(a * math.log((max(0.0, clock) + k) / (max(0.0, clock_opp) + k)) / CLOCK_WDL_MAX)
     w, d, l = wdl[0] * math.exp(s), wdl[1] * math.exp(-c * abs(s)), wdl[2] * math.exp(-s)
     t = w + d + l
     return (w / t, d / t, l / t) if t > 0 else tuple(wdl)
