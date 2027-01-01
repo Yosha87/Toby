@@ -43,7 +43,7 @@ On 2,201 over-the-board classical games kept out of training, Toby 2 finds the m
 **New in 2.3:** Toby takes the players into account. With the names of the two players (or a file of their games), it knows what each one
 already played in the position before the day of the game, and its prediction follows. The games already played in the same event count
 more in rapid and blitz. On the women's World Blitz 2026 (112,232 moves), with the names, the earlier rounds and the clocks, it finds 65.0%
-of the moves instead of 62.7%, and 74.0% instead of 63.5% in the first ten. Option `Player History`, on by default; without names nothing changes. In blitz from 2150 Elo, Toby also expects
+of the moves instead of 62.7%, and 74.2% instead of 63.5% in the first ten. Option `Player History`, on by default; without names nothing changes. In blitz from 2150 Elo, Toby also expects
 blunders as often as they really happen (it expected about a third too few of the serious ones).
 
 Toby also reads the clocks. Short of time, players miss more and lose won games: the predicted moves follow in bullet, blitz and rapid, and
