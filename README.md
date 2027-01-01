@@ -46,6 +46,10 @@ finds 64.1% of the moves instead of 62.7%, and 70.5% instead of 63.5% in the fir
 more in rapid and blitz. Option `Player History`, on by default; without names nothing changes. In blitz from 2150 Elo, Toby also expects
 blunders as often as they really happen (it expected about a third too few of the serious ones).
 
+Toby also reads the clocks. Short of time, players miss more and lose won games: the predicted moves follow in bullet, blitz and rapid, and
+the win / draw / loss in every time control. In bullet, it finds 1.6 more moves in 100 than version 2.2. Without the clocks, nothing changes
+outside bullet.
+
 **New in 2.2:** steadier evaluations. The position's win / draw / loss is the mean of its moves' win / draw / loss, weighted by how
 likely each move is. Each move's own evaluation comes from the network alone (Stockfish is not run move by move), and it drifted:
 the shown evaluation could overshoot, then come back when Deepening refined it. 2.2 corrects each move's evaluation towards what
@@ -118,8 +122,9 @@ Check: `uci` prints `info string toby version 2.3`, and no line says a file is m
 |---|---|
 | `White Rating`, `Black Rating` | The ratings of the two players. |
 | `Rating Source` | FIDE (over the board), Lichess or Chess.com (online): Classical, Rapid or Blitz lists; Lichess Bullet (converted with the Lichess Blitz table, as in Toby 2's training data). |
-| `Time Control` | Classical, Rapid, Blitz or Bullet. Bullet: online play, no blunder penalty; the clocks come from `go wtime btime`. Below 10 s on the clock (without `movetime`), the network answers alone, without Stockfish values. |
-| `Base Time`, `Increment` | The game's time control in seconds (base time, increment); 0 / -1 (default): unknown, or the increment taken from the `go` command. |
+| `Time Control` | Classical, Rapid, Blitz or Bullet. Bullet: online play. Below 10 s on the clock (without `movetime`), the network answers alone, without Stockfish values. |
+| `White Clock`, `Black Clock` | The seconds left on each clock at the position on the board, for analysis; -1 (default): unknown. Both are needed. In a game, Toby takes them from `go wtime btime`. |
+| `Base Time`, `Increment` | The game's time control in seconds (base time, increment); 0 / -1 (default): unknown, or the increment taken from the `go` command. Used with the clocks only: 10 s left is worth more with an increment. |
 | `Temperature` | Temperature of the drawn move when Toby plays a game (hidden `Mode` = Human), in hundredths; the probabilities shown never change. -1 (default): 1.2 in Bullet, 1.0 otherwise; 0: the most likely move. |
 | `Toby 2 Product` | Standard (any computer) or Accurate (NVIDIA graphics card; classical, from 2400; listed only where it can run). |
 | `Network Device` | Where the network runs: Auto (default: the product's choice), CPU or GPU. |
