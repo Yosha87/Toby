@@ -69,7 +69,7 @@ def fetch(url, path, consent, label=None):
     consent.require(label or ('Download: ' + path.name), 'Quelle: ' + url + '\nZiel: ' + str(path))
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + '.part')
-    request = urllib.request.Request(url, headers={'User-Agent': 'Toby-macOS-port/2.2'})
+    request = urllib.request.Request(url, headers={'User-Agent': 'Toby-macOS-port/2.3'})
     with urllib.request.urlopen(request, timeout=120) as response, tmp.open('wb') as out:
         shutil.copyfileobj(response, out)
     tmp.replace(path)

@@ -77,8 +77,8 @@ Unzip, then add `Toby/toby.exe` (Linux: `Toby/toby`) as a UCI engine. With Siby:
 **macOS (Apple Silicon, macOS 14 or later)**
 
 Robert Leisenz's macOS port supports Standard and Accurate on Apple Metal.
-Download the portable ZIP or PKG installer from [Toby v2.2-macos.2](https://github.com/roleise/Toby/releases/tag/v2.2-macos.2).
-For build instructions and engine setup, see the [macOS guide](https://github.com/roleise/Toby/blob/v2.2-macos.2/macos/README.md).
+Download the portable ZIP or PKG installer from [Toby v2.3-macos.2](https://github.com/roleise/Toby/releases/tag/v2.3-macos.2).
+For build instructions and engine setup, see the [macOS guide](https://github.com/roleise/Toby/blob/v2.3-macos.2/macos/README.md).
 The installer is unsigned and not notarized by Apple.
 
 **In the browser**: a JavaScript port of Toby 2 Standard, used by the Lab of [yoshacademie.fr](https://yoshacademie.fr). Sources,

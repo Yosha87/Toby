@@ -15,7 +15,7 @@ from build import VERSION
 
 REPO = Path(__file__).resolve().parents[2]
 ROOT = REPO / '.validation' / os.environ.get('TOBY_TEST_RUN', 'bundle')
-ROOT.mkdir(exist_ok=True)
+ROOT.mkdir(parents=True, exist_ok=True)
 for name in ('reports', 'logs'):
     (ROOT / name).mkdir(exist_ok=True)
 package = Path(os.environ.get('TOBY_TEST_PACKAGE', str(REPO / 'dist/macos/Toby Chess')))
@@ -67,6 +67,9 @@ try:
     assert 'Bullet' in e.options['Time Control'].var
     assert 'Lichess Bullet' in e.options['Rating Source'].var
     assert 'Temperature' in e.options
+    for option in ('White Clock', 'Black Clock', 'White Player', 'Black Player', 'Player History',
+                   'White History File', 'Black History File', 'Game Date', 'Base Time', 'Increment'):
+        assert option in e.options, option
     assert any('info string toby version ' + VERSION in m for m in messages)
     begin = time.monotonic()
     e.ping()
@@ -113,6 +116,19 @@ try:
     assert paths()[-1]['device'] == 'cpu' and paths()[-1]['product'] == 'Toby 2 Standard'
     assert paths()[-1]['values'] == 'Stockfish V3'
     report['product_and_device_switch'] = 'Accurate/Metal -> Standard/CPU passed'
+    history = foreign_home / 'history.txt'
+    history.write_text('20261201\tw\td2d4 d7d5\n', encoding='utf-8')
+    messages.clear()
+    e.configure({'White History File': str(history), 'Game Date': '2027.01.01',
+                 'White Clock': 42, 'Black Clock': 60, 'Base Time': 180, 'Increment': 2,
+                 'Time Control': 'Blitz', 'White Rating': 2000, 'Black Rating': 2000})
+    result = e.play(chess.Board(), chess.engine.Limit(time=8))
+    no_errors()
+    path = paths()[-1]
+    assert result.move in chess.Board().legal_moves
+    assert path['clock'] == '42 60, read by the network', path
+    assert 'weighted games' in path['player_history'], path
+    report['player_history_and_clocks'] = {'clock': path['clock'], 'history': path['player_history']}
 finally:
     e.quit()
     (ROOT / 'logs/frozen-accurate.log').write_text('\n'.join(messages) + '\n')
